@@ -7,50 +7,48 @@ export default function Footer() {
         <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-teal-500 to-amber-400 text-lg text-slate-950 shadow-lg shadow-teal-500/20">
-                🎓
-              </span>
+              <img src="/images/logo-white.png" alt="KIRA logo" className="h-11 w-auto object-contain" />
               <div>
                 <p className="text-lg font-bold text-white">KIRA</p>
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Workshop reservation system</p>
+                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Krajská Inovačná Rozvojová Agentúra</p>
               </div>
             </div>
             <p className="max-w-xs text-sm leading-6 text-slate-300">
-              A reservation platform for STEM workshops, approvals, and calendar planning.
+              Rezervačná platforma pre STEM workshopy, schvaľovanie a plánovanie v kalendári.
             </p>
           </div>
 
           <div>
-            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Explore</h4>
+            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Prehľad</h4>
             <ul className="space-y-3 text-sm text-slate-300">
-              <li><Link to="/" className="transition hover:text-white">Home</Link></li>
-              <li><Link to="/calendar" className="transition hover:text-white">Calendar</Link></li>
-              <li><Link to="/register" className="transition hover:text-white">Register School</Link></li>
-              <li><Link to="/login" className="transition hover:text-white">Sign In</Link></li>
+              <li><Link to="/" className="transition hover:text-white">Domov</Link></li>
+              <li><Link to="/calendar" className="transition hover:text-white">Kalendár</Link></li>
+              <li><Link to="/register" className="transition hover:text-white">Registrácia školy</Link></li>
+              <li><Link to="/login" className="transition hover:text-white">Prihlásenie</Link></li>
             </ul>
           </div>
 
           <div>
-            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Support</h4>
+            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Podpora</h4>
             <ul className="space-y-3 text-sm text-slate-300">
-              <li><span className="text-slate-100">Documentation</span> <span className="text-slate-400">available in the project docs</span></li>
+              <li><span className="text-slate-100">Dokumentácia</span> <span className="text-slate-400">je dostupná v projektových docs</span></li>
               <li><a href="mailto:support@kira.local" className="transition hover:text-white">support@kira.local</a></li>
-              <li><span className="text-slate-100">Response time</span> <span className="text-slate-400">within one business day</span></li>
+              <li><span className="text-slate-100">Odozva</span> <span className="text-slate-400">do jedného pracovného dňa</span></li>
             </ul>
           </div>
 
           <div>
-            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Legal</h4>
+            <h4 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Právne</h4>
             <ul className="space-y-3 text-sm text-slate-300">
-              <li><span className="text-slate-100">Privacy</span> <span className="text-slate-400">GDPR-aware data handling</span></li>
-              <li><span className="text-slate-100">Access</span> <span className="text-slate-400">role-based permissions</span></li>
-              <li><span className="text-slate-100">Copyright</span> <span className="text-slate-400">© {new Date().getFullYear()} KIRA</span></li>
+              <li><span className="text-slate-100">Súkromie</span> <span className="text-slate-400">spracovanie dát v súlade s GDPR</span></li>
+              <li><span className="text-slate-100">Prístup</span> <span className="text-slate-400">oprávnenia podľa rolí</span></li>
+              <li><span className="text-slate-100">Autorské práva</span> <span className="text-slate-400">© {new Date().getFullYear()} KIRA</span></li>
             </ul>
           </div>
         </div>
 
         <div className="mt-10 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
-          Built for STEM workshop scheduling with a focus on clarity, capacity control, and approvals.
+          Vytvorené pre plánovanie STEM workshopov s dôrazom na prehľadnosť, kapacity a schvaľovanie.
         </div>
       </div>
     </footer>

@@ -24,12 +24,12 @@ export default function ResetPasswordPage() {
     setError('')
 
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match')
+      setError('Heslá sa nezhodujú')
       return
     }
 
     if (!token) {
-      setError('Invalid reset link')
+      setError('Neplatný reset odkaz')
       return
     }
 
@@ -42,7 +42,7 @@ export default function ResetPasswordPage() {
       setSuccess(true)
       setTimeout(() => navigate('/login'), 2000)
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Password reset failed')
+      setError(err.response?.data?.error || 'Obnova hesla zlyhala')
     } finally {
       setLoading(false)
     }
@@ -52,14 +52,14 @@ export default function ResetPasswordPage() {
     <div className="mx-auto max-w-lg">
       <div className="kira-panel p-8 sm:p-10">
         <div className="space-y-3">
-          <p className="kira-eyebrow">Account recovery</p>
-          <h1 className="text-4xl font-bold text-slate-950">Reset Password</h1>
+          <p className="kira-eyebrow">Obnova účtu</p>
+          <h1 className="text-4xl font-bold text-slate-950">Nové heslo</h1>
         </div>
 
         {success ? (
           <div className="kira-alert-success mt-6 text-center">
-            <p className="font-bold">Password Reset Successful!</p>
-            <p>Redirecting to login...</p>
+            <p className="font-bold">Heslo bolo úspešne zmenené.</p>
+            <p>Presmerovávam na prihlásenie...</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -72,7 +72,7 @@ export default function ResetPasswordPage() {
             <input
               type="password"
               name="password"
-              placeholder="New Password"
+              placeholder="Nové heslo"
               value={formData.password}
               onChange={handleChange}
               required
@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
             <input
               type="password"
               name="confirmPassword"
-              placeholder="Confirm Password"
+              placeholder="Potvrdenie hesla"
               value={formData.confirmPassword}
               onChange={handleChange}
               required
@@ -94,7 +94,7 @@ export default function ResetPasswordPage() {
               disabled={loading}
               className="kira-btn-primary w-full"
             >
-              {loading ? 'Resetting...' : 'Reset Password'}
+              {loading ? 'Obnovujem...' : 'Zmeniť heslo'}
             </button>
           </form>
         )}

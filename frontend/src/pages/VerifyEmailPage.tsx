@@ -11,7 +11,7 @@ export default function VerifyEmailPage() {
   const token = searchParams.get('token')
   useEffect(() => {
     if (!token) {
-      setError('No verification token provided')
+      setError('Chýba overovací token')
       setLoading(false)
       return
     }
@@ -22,7 +22,7 @@ export default function VerifyEmailPage() {
         setSuccess(true)
         setTimeout(() => navigate('/login'), 2000)
       } catch (err: any) {
-        setError(err.response?.data?.error || 'Verification failed')
+        setError(err.response?.data?.error || 'Overenie zlyhalo')
       } finally {
         setLoading(false)
       }
@@ -34,25 +34,25 @@ export default function VerifyEmailPage() {
   return (
     <div className="mx-auto max-w-lg text-center">
       <div className="kira-panel p-8 sm:p-10">
-        <p className="kira-eyebrow">Email verification</p>
-        <h1 className="mt-3 text-4xl font-bold text-slate-950">Verify your email</h1>
+        <p className="kira-eyebrow">Overenie e-mailu</p>
+        <h1 className="mt-3 text-4xl font-bold text-slate-950">Overte svoju e-mailovú adresu</h1>
 
         {loading && (
           <div className="kira-alert-info mt-6">
-            <p className="text-lg font-bold">Verifying your email...</p>
+            <p className="text-lg font-bold">Overujem e-mail...</p>
           </div>
         )}
 
         {success && (
           <div className="kira-alert-success mt-6">
-            <p className="text-lg font-bold mb-2">Email Verified!</p>
-            <p>Your email has been verified. Redirecting to login...</p>
+            <p className="text-lg font-bold mb-2">E-mail bol overený.</p>
+            <p>Presmerovávam na prihlásenie...</p>
           </div>
         )}
 
         {error && (
           <div className="kira-alert-error mt-6">
-            <p className="text-lg font-bold mb-2">Verification Failed</p>
+            <p className="text-lg font-bold mb-2">Overenie zlyhalo</p>
             <p>{error}</p>
           </div>
         )}

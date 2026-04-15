@@ -1,4 +1,18 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap');
+@font-face {
+  font-family: 'TT Hoves Pro';
+  src: local('TT Hoves Pro Regular'), local('TT Hoves Pro');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'TT Hoves Pro';
+  src: local('TT Hoves Pro DemiBold'), local('TT Hoves Pro Semibold'), local('TT Hoves Pro');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -11,6 +25,8 @@
     --kira-surface: rgba(255, 250, 243, 0.78);
     --kira-border: rgba(15, 23, 42, 0.1);
     --kira-ink: #0f1727;
+    --kira-blue: #1B3F92;
+    --kira-cream: #fff7ed;
   }
 
   * {
@@ -20,13 +36,17 @@
   }
 
   body {
-    font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'TT Hoves Pro', 'Segoe UI', Tahoma, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    letter-spacing: 0.005em;
+    font-weight: 400;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background:
-      radial-gradient(circle at top left, rgba(35, 175, 152, 0.14), transparent 32%),
-      radial-gradient(circle at top right, rgba(240, 147, 8, 0.13), transparent 28%),
-      linear-gradient(180deg, #f7f2ea 0%, #f3efe8 45%, #eef3f7 100%);
+      radial-gradient(circle at top left, rgba(27, 63, 146, 0.16), transparent 32%),
+      radial-gradient(circle at top right, rgba(27, 63, 146, 0.12), transparent 28%),
+      linear-gradient(180deg, #eff6ff 0%, #f8fbff 45%, #eef3f7 100%);
     background-attachment: fixed;
     color: var(--kira-ink);
     min-height: 100vh;
@@ -42,8 +62,35 @@
   h4,
   h5,
   h6 {
-    font-family: 'Fraunces', Georgia, serif;
-    letter-spacing: -0.02em;
+    font-family: 'TT Hoves Pro', 'Segoe UI', Tahoma, Arial, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.18;
+  }
+
+  h1 {
+    font-size: clamp(2.2rem, 4.8vw, 3.8rem);
+  }
+
+  h2 {
+    font-size: clamp(1.8rem, 3.8vw, 3rem);
+  }
+
+  h3 {
+    font-size: clamp(1.45rem, 2.8vw, 2.25rem);
+  }
+
+  h4 {
+    font-size: clamp(1.2rem, 2.2vw, 1.7rem);
+  }
+
+  p,
+  li,
+  input,
+  select,
+  textarea,
+  button {
+    line-height: 1.6;
   }
 
   button {
@@ -56,7 +103,7 @@
   }
 
   ::selection {
-    background: rgba(23, 139, 121, 0.2);
+    background: rgba(27, 63, 146, 0.22);
     color: #0f1727;
   }
 
@@ -81,7 +128,7 @@
   }
 
   .kira-card-soft {
-    @apply rounded-[1.75rem] border border-teal-100 bg-teal-50/70 p-6;
+    @apply rounded-[1.75rem] border border-blue-100 bg-blue-50/70 p-6;
   }
 
   .kira-stat {
@@ -89,31 +136,41 @@
   }
 
   .kira-title {
-    @apply text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl;
+    @apply text-4xl font-semibold tracking-[-0.015em] text-slate-950 sm:text-5xl;
   }
 
   .kira-subtitle {
-    @apply max-w-3xl text-lg leading-8 text-slate-600;
+    @apply max-w-3xl text-lg leading-8 tracking-[0.005em] text-slate-600;
   }
 
   .kira-eyebrow {
-    @apply text-sm font-semibold uppercase tracking-[0.24em] text-teal-700;
+    @apply text-sm font-semibold uppercase tracking-[0.2em] text-blue-700;
+  }
+
+  .kira-emphasis {
+    color: var(--kira-blue);
+    opacity: 1;
+  }
+
+  .kira-muted {
+    color: var(--kira-blue);
+    opacity: 0.5;
   }
 
   .kira-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition duration-200 focus:outline-none focus:ring-4 focus:ring-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition duration-200 focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .kira-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-700/20 transition duration-200 hover:bg-teal-800 focus:outline-none focus:ring-4 focus:ring-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-blue-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-700/20 transition duration-200 hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .kira-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition duration-200 hover:border-teal-200 hover:bg-teal-50 focus:outline-none focus:ring-4 focus:ring-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition duration-200 hover:border-blue-200 hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .kira-btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus:ring-4 focus:ring-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .kira-btn-danger {
@@ -121,7 +178,7 @@
   }
 
   .kira-input {
-    @apply w-full rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15;
+    @apply w-full rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15;
   }
 
   .kira-textarea {
@@ -165,11 +222,11 @@
   }
 
   .kira-nav-link-active {
-    @apply bg-teal-700 text-white shadow hover:bg-teal-800 hover:text-white;
+    @apply bg-blue-700 text-white shadow hover:bg-blue-800 hover:text-white;
   }
 
   .kira-hero {
-    @apply relative overflow-hidden rounded-[2rem] border border-slate-200/70 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-8 py-12 text-white shadow-[0_30px_90px_rgba(2,6,23,0.35)] sm:px-12;
+    @apply relative overflow-hidden rounded-[2rem] border border-slate-200/70 bg-gradient-to-br from-slate-950 via-blue-950 to-sky-900 px-8 py-12 text-white shadow-[0_30px_90px_rgba(2,6,23,0.35)] sm:px-12;
   }
 
   .kira-hero::before {
@@ -179,7 +236,7 @@
     width: 22rem;
     height: 22rem;
     border-radius: 9999px;
-    background: radial-gradient(circle, rgba(251, 191, 36, 0.32), rgba(251, 191, 36, 0));
+    background: radial-gradient(circle, rgba(59, 130, 246, 0.34), rgba(59, 130, 246, 0));
     filter: blur(10px);
   }
 
@@ -190,7 +247,7 @@
     width: 20rem;
     height: 20rem;
     border-radius: 9999px;
-    background: radial-gradient(circle, rgba(45, 212, 191, 0.22), rgba(45, 212, 191, 0));
+    background: radial-gradient(circle, rgba(125, 211, 252, 0.28), rgba(125, 211, 252, 0));
     filter: blur(10px);
   }
 

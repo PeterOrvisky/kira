@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
       await apiClient.post('/api/auth/forgot-password', { email })
       setSuccess(true)
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to send reset link')
+      setError(err.response?.data?.error || 'Nepodarilo sa odoslať reset link')
     } finally {
       setLoading(false)
     }
@@ -27,15 +27,15 @@ export default function ForgotPasswordPage() {
     <div className="mx-auto max-w-lg">
       <div className="kira-panel p-8 sm:p-10">
         <div className="space-y-3">
-          <p className="kira-eyebrow">Password recovery</p>
-          <h1 className="text-4xl font-bold text-slate-950">Forgot Password</h1>
-          <p className="text-slate-600">We will send a reset link to the email address tied to your account.</p>
+          <p className="kira-eyebrow">Obnova hesla</p>
+          <h1 className="text-4xl font-bold text-slate-950">Zabudnuté heslo</h1>
+          <p className="text-slate-600">Na e-mail odošleme odkaz na obnovu hesla.</p>
         </div>
 
         {success ? (
           <div className="kira-alert-success mt-6 text-center">
-            <p className="mb-2 font-bold">Check Your Email</p>
-            <p>A password reset link has been sent to {email}</p>
+            <p className="mb-2 font-bold">Skontrolujte e-mail</p>
+            <p>Odkaz na reset hesla bol odoslaný na {email}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
 
             <input
               type="email"
-              placeholder="Enter your email"
+              placeholder="Zadajte e-mail"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -59,13 +59,13 @@ export default function ForgotPasswordPage() {
               disabled={loading}
               className="kira-btn-primary w-full"
             >
-              {loading ? 'Sending...' : 'Send Reset Link'}
+              {loading ? 'Odosielam...' : 'Odoslať odkaz na reset'}
             </button>
           </form>
         )}
 
         <p className="mt-6 text-center text-sm text-slate-600">
-          <Link to="/login" className="font-semibold text-teal-700 hover:text-teal-800">Back to Login</Link>
+          <Link to="/login" className="font-semibold text-blue-700 hover:text-blue-800">Späť na prihlásenie</Link>
         </p>
       </div>
     </div>

@@ -36,7 +36,7 @@ export default function LoginPage() {
 
       navigate(user.role === 'admin' ? '/admin' : '/profile')
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Login failed')
+      setError(err.response?.data?.error || 'Prihlásenie zlyhalo')
     } finally {
       setLoading(false)
     }
@@ -46,9 +46,9 @@ export default function LoginPage() {
     <div className="mx-auto max-w-lg">
       <div className="kira-panel overflow-hidden p-8 sm:p-10">
         <div className="space-y-3">
-          <p className="kira-eyebrow">Account access</p>
-          <h1 className="text-4xl font-bold text-slate-950">Sign In</h1>
-          <p className="max-w-md text-slate-600">Use your school account to manage reservations and profile details.</p>
+          <p className="kira-eyebrow">Prístup k účtu</p>
+          <h1 className="text-4xl font-bold text-slate-950">Prihlásenie</h1>
+          <p className="max-w-md text-slate-600">Použite školský účet na správu rezervácií a profilu.</p>
         </div>
 
         {error && (
@@ -61,7 +61,7 @@ export default function LoginPage() {
           <input
             type="email"
             name="email"
-            placeholder="Email Address"
+            placeholder="E-mailová adresa"
             value={formData.email}
             onChange={handleChange}
             required
@@ -71,7 +71,7 @@ export default function LoginPage() {
           <input
             type="password"
             name="password"
-            placeholder="Password"
+            placeholder="Heslo"
             value={formData.password}
             onChange={handleChange}
             required
@@ -83,18 +83,18 @@ export default function LoginPage() {
             disabled={loading}
             className="kira-btn-primary w-full"
           >
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? 'Prihlasujem...' : 'Prihlásiť sa'}
           </button>
         </form>
 
         <div className="mt-6 space-y-2 text-center text-sm">
-          <Link to="/forgot-password" className="text-blue-600 hover:underline block">
-            Forgot Password?
+          <Link to="/forgot-password" className="text-blue-700 hover:underline block">
+            Zabudli ste heslo?
           </Link>
           <p className="text-gray-600">
-            Don't have an account?{' '}
-            <Link to="/register" className="text-blue-600 hover:underline">
-              Register
+            Nemáte účet?{' '}
+            <Link to="/register" className="text-blue-700 hover:underline">
+              Registrovať sa
             </Link>
           </p>
         </div>

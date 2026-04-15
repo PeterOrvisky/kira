@@ -5,7 +5,12 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 import compression from 'compression'
 import jwt from 'jsonwebtoken'
-import calendarRoutes, { getAllDemoReservations, getDemoReservationsForUser } from './routes/calendar'
+import calendarRoutes, {
+  getAllDemoReservations,
+  getDemoReservationsForUser,
+  resetDemoReservationData,
+  updateDemoReservationStatus
+} from './routes/calendar'
 import authRoutes from './routes/authDemo'
 // import { AppDataSource } from '@config/database'
 // import { errorHandler } from '@middlewares/errorHandler'
@@ -134,6 +139,94 @@ app.get('/api/reservations', (req: Request, res: Response) => {
     success: true,
     data: reservations,
     total: reservations.length
+  })
+})
+
+app.post('/api/reservations/:id/approve', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const reservationId = req.params.id
+  const approvalNotes =
+    typeof req.body?.approvalNotes === 'string' ? req.body.approvalNotes.trim() : undefined
+
+  const updated = updateDemoReservationStatus(reservationId, 'approved', approvalNotes)
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  if (updated.status !== 'approved') {
+    return res.status(409).json({
+      error: 'Reservation cannot be approved in current state',
+      reservation: updated
+    })
+  }
+
+  return res.json({
+    success: true,
+    message: 'Reservation approved',
+    data: updated
+  })
+})
+
+app.post('/api/reservations/:id/reject', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const reservationId = req.params.id
+  const rejectionReason =
+    typeof req.body?.rejectionReason === 'string' ? req.body.rejectionReason.trim() : undefined
+
+  const updated = updateDemoReservationStatus(reservationId, 'rejected', rejectionReason)
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  if (updated.status !== 'rejected') {
+    return res.status(409).json({
+      error: 'Reservation cannot be rejected in current state',
+      reservation: updated
+    })
+  }
+
+  return res.json({
+    success: true,
+    message: 'Reservation rejected',
+    data: updated
+  })
+})
+
+app.post('/api/reservations/reset', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const result = resetDemoReservationData()
+
+  return res.json({
+    success: true,
+    message: 'All demo reservations were reset',
+    clearedReservations: result.clearedReservations
   })
 })
 

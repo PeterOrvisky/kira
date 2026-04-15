@@ -6,6 +6,7 @@ const router = Router()
 type EventType = 'school' | 'public'
 type SlotStatus = 'available' | 'full' | 'blocked'
 type PublicAccessMode = 'interactive-vr-ar' | 'presentation-only'
+type ReservationStatus = 'submitted' | 'approved' | 'rejected'
 
 interface CalendarSlot {
   id: string
@@ -23,6 +24,7 @@ interface BookingPayload {
   eventType?: EventType
   requestedArrivalTime?: string
   withinTtsk?: boolean
+  selectedTechnologies?: string[]
   purpose?: string
   additionalNotes?: string
   materialRequirements?: string
@@ -32,6 +34,20 @@ interface TechnologyConfig {
   name: string
   capacity: number
   durationHours: number
+}
+
+interface TechnologyConfigPayload {
+  name?: string
+  capacity?: number
+  durationHours?: number
+}
+
+interface AdminSlotPayload {
+  technology?: string
+  startTime?: string
+  endTime?: string
+  capacity?: number
+  status?: SlotStatus
 }
 
 interface AuthenticatedUser {
@@ -44,6 +60,8 @@ export interface DemoReservation {
   id: string
   slotId: string
   technology: string
+  selectedTechnologies: string[]
+  linkedSlotIds: string[]
   startTime: string
   endTime: string
   numberOfParticipants: number
@@ -55,8 +73,12 @@ export interface DemoReservation {
   purpose?: string | null
   additionalNotes?: string | null
   materialRequirements?: string | null
-  status: 'submitted'
+  status: ReservationStatus
   createdAt: string
+  approvedAt?: string | null
+  rejectedAt?: string | null
+  approvalNotes?: string | null
+  rejectionReason?: string | null
   user?: {
     id?: string
     email?: string
@@ -73,17 +95,17 @@ const BOOKING_RULES = {
 }
 
 const ONE_DAY_EXCEPTION_NOTE =
-  'One-day reservations are allowed as an exception. Preferred duration is at least 2 days.'
+  'Jednodnova rezervacia je povolena ako vynimka. Preferovana dlzka je aspon 2 dni.'
 
 const LOGISTICS_NOTE =
-  'Trailer preparation is expected to take up to 1 hour and is planned for weekends.'
+  'Priprava privesu trva maximalne 1 hodinu a planuje sa na vikend.'
 
 const PUBLIC_EVENT_NOTE =
-  'For public festival events, interactive use is intended only for VR/AR. Other technologies are presentation-only.'
+  'Pri verejnych festivalovych podujatiach je interaktivne pouzitie urcene len pre VR/AR. Ostatne technologie su prezentacne.'
 
 const PUBLIC_INTERACTIVE_TECH_KEYWORDS = ['vr', 'ar']
 
-const TECHNOLOGY_CONFIGS: TechnologyConfig[] = [
+const DEFAULT_TECHNOLOGY_CONFIGS: TechnologyConfig[] = [
   { name: 'Robotika', capacity: 16, durationHours: 2 },
   { name: 'VR/AR', capacity: 10, durationHours: 2 },
   { name: '3D Printing', capacity: 8, durationHours: 2 },
@@ -92,7 +114,9 @@ const TECHNOLOGY_CONFIGS: TechnologyConfig[] = [
   { name: 'Programovanie', capacity: 24, durationHours: 2 }
 ]
 
-const TECHNOLOGIES = TECHNOLOGY_CONFIGS.map((config) => config.name)
+let TECHNOLOGY_CONFIGS: TechnologyConfig[] = [...DEFAULT_TECHNOLOGY_CONFIGS]
+
+const getTechnologyNames = (): string[] => TECHNOLOGY_CONFIGS.map((config) => config.name)
 
 const parseTimeToHourMinute = (value: string): { hour: number; minute: number } | null => {
   const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value)
@@ -154,6 +178,10 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
   const now = new Date()
   let slotCounter = 1
 
+  if (TECHNOLOGY_CONFIGS.length === 0) {
+    return slots
+  }
+
   for (let dayOffset = 1; dayOffset <= daysAhead; dayOffset += 1) {
     const dayDate = new Date(now)
     dayDate.setHours(0, 0, 0, 0)
@@ -168,15 +196,15 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
 
     const morningTechnology = TECHNOLOGY_CONFIGS[dayOffset % TECHNOLOGY_CONFIGS.length]
     const noonTechnology = TECHNOLOGY_CONFIGS[(dayOffset + 2) % TECHNOLOGY_CONFIGS.length]
-    const sessions: Array<{ tech: TechnologyConfig; hour: number; minute: number }> = [
-      { tech: morningTechnology, hour: 10, minute: 0 },
-      { tech: noonTechnology, hour: 13, minute: 0 }
+    const sessions: Array<{ primaryTech: TechnologyConfig; hour: number; minute: number }> = [
+      { primaryTech: morningTechnology, hour: 10, minute: 0 },
+      { primaryTech: noonTechnology, hour: 13, minute: 0 }
     ]
 
     // Mid-week and Friday get one additional slot.
     if (dayOfWeek === 3 || dayOfWeek === 5) {
       sessions.push({
-        tech: TECHNOLOGY_CONFIGS[(dayOffset + 4) % TECHNOLOGY_CONFIGS.length],
+        primaryTech: TECHNOLOGY_CONFIGS[(dayOffset + 4) % TECHNOLOGY_CONFIGS.length],
         hour: 15,
         minute: 30
       })
@@ -185,30 +213,46 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
     for (let sessionIndex = 0; sessionIndex < sessions.length; sessionIndex += 1) {
       const session = sessions[sessionIndex]
       const startDate = getDateWithTime(dayDate, session.hour, session.minute)
-      const endDate = new Date(startDate.getTime() + session.tech.durationHours * 60 * 60 * 1000)
-
-      let bookedCount = (dayOffset * (sessionIndex + 2)) % Math.max(1, session.tech.capacity - 1)
-      let status: SlotStatus = 'available'
-
-      if ((dayOffset + sessionIndex) % 23 === 0) {
-        status = 'blocked'
-        bookedCount = 0
-      } else if ((dayOffset + sessionIndex) % 17 === 0) {
-        status = 'full'
-        bookedCount = session.tech.capacity
+      const technologiesForTime: TechnologyConfig[] = [session.primaryTech]
+      if (TECHNOLOGY_CONFIGS.length > 1) {
+        const secondaryTechIndexBase = (dayOffset + sessionIndex + 3) % TECHNOLOGY_CONFIGS.length
+        const secondaryTechnology =
+          TECHNOLOGY_CONFIGS[secondaryTechIndexBase].name === session.primaryTech.name
+            ? TECHNOLOGY_CONFIGS[(secondaryTechIndexBase + 1) % TECHNOLOGY_CONFIGS.length]
+            : TECHNOLOGY_CONFIGS[secondaryTechIndexBase]
+        technologiesForTime.push(secondaryTechnology)
       }
 
-      slots.push({
-        id: `slot-${slotCounter}`,
-        technology: session.tech.name,
-        startTime: startDate.toISOString(),
-        endTime: endDate.toISOString(),
-        capacity: session.tech.capacity,
-        bookedCount,
-        status
-      })
+      for (let techIndex = 0; techIndex < technologiesForTime.length; techIndex += 1) {
+        const technologyConfig = technologiesForTime[techIndex]
+        const endDate = new Date(
+          startDate.getTime() + technologyConfig.durationHours * 60 * 60 * 1000
+        )
 
-      slotCounter += 1
+        // Start demo slots as fully available; bookedCount is increased by actual demo bookings.
+        let bookedCount = 0
+        let status: SlotStatus = 'available'
+
+        if ((dayOffset + sessionIndex + techIndex) % 29 === 0) {
+          status = 'blocked'
+          bookedCount = 0
+        } else if ((dayOffset + sessionIndex + techIndex) % 19 === 0) {
+          status = 'full'
+          bookedCount = technologyConfig.capacity
+        }
+
+        slots.push({
+          id: `slot-${slotCounter}`,
+          technology: technologyConfig.name,
+          startTime: startDate.toISOString(),
+          endTime: endDate.toISOString(),
+          capacity: technologyConfig.capacity,
+          bookedCount,
+          status
+        })
+
+        slotCounter += 1
+      }
     }
   }
 
@@ -218,6 +262,20 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
 // Large demo calendar: multiple slots per day for approximately 4 months.
 const MOCK_SLOTS: CalendarSlot[] = generateMockSlots(120)
 const DEMO_RESERVATIONS: DemoReservation[] = []
+
+const regenerateCalendarSlots = (): void => {
+  const regeneratedSlots = generateMockSlots(120)
+  MOCK_SLOTS.splice(0, MOCK_SLOTS.length, ...regeneratedSlots)
+}
+
+export const resetDemoReservationData = (): { clearedReservations: number } => {
+  const clearedReservations = DEMO_RESERVATIONS.length
+  DEMO_RESERVATIONS.splice(0, DEMO_RESERVATIONS.length)
+
+  regenerateCalendarSlots()
+
+  return { clearedReservations }
+}
 
 export const getAllDemoReservations = (): DemoReservation[] =>
   [...DEMO_RESERVATIONS].sort(
@@ -238,6 +296,161 @@ export const getDemoReservationsForUser = (userId?: string, userEmail?: string):
 
     return false
   })
+}
+
+export const updateDemoReservationStatus = (
+  reservationId: string,
+  status: Extract<ReservationStatus, 'approved' | 'rejected'>,
+  note?: string
+): DemoReservation | null => {
+  const reservation = DEMO_RESERVATIONS.find((item) => item.id === reservationId)
+
+  if (!reservation) {
+    return null
+  }
+
+  if (reservation.status !== 'submitted') {
+    return reservation
+  }
+
+  const now = new Date().toISOString()
+  reservation.status = status
+
+  if (status === 'approved') {
+    reservation.approvedAt = now
+    reservation.rejectedAt = null
+    reservation.approvalNotes = note || null
+    reservation.rejectionReason = null
+  } else {
+    reservation.rejectedAt = now
+    reservation.approvedAt = null
+    reservation.rejectionReason = note || null
+    reservation.approvalNotes = null
+  }
+
+  return reservation
+}
+
+const ensureAdmin = (req: Request): AuthenticatedUser | null => {
+  const user = getUserFromRequest(req)
+
+  if (!user || user.role !== 'admin') {
+    return null
+  }
+
+  return user
+}
+
+const validateTechnologyPayload = (payload: TechnologyConfigPayload): { error?: string; data?: TechnologyConfig } => {
+  const name = typeof payload.name === 'string' ? payload.name.trim() : ''
+  const capacity = Number(payload.capacity)
+  const durationHours = Number(payload.durationHours)
+
+  if (!name) {
+    return { error: 'Nazov technologie je povinny.' }
+  }
+
+  if (!Number.isFinite(capacity) || capacity < 1 || !Number.isInteger(capacity)) {
+    return { error: 'Kapacita musi byt kladne cele cislo.' }
+  }
+
+  if (!Number.isFinite(durationHours) || durationHours <= 0) {
+    return { error: 'Trvanie musi byt kladne cislo (v hodinach).' }
+  }
+
+  return {
+    data: {
+      name,
+      capacity,
+      durationHours
+    }
+  }
+}
+
+const validateAdminSlotPayload = (
+  payload: AdminSlotPayload,
+  mode: 'create' | 'update',
+  existingSlot?: CalendarSlot
+): {
+  error?: string
+  data?: {
+    technology: string
+    startTime: string
+    endTime: string
+    capacity: number
+    status: SlotStatus
+  }
+} => {
+  const technology = typeof payload.technology === 'string'
+    ? payload.technology.trim()
+    : existingSlot?.technology
+
+  if (!technology) {
+    return { error: 'Technologia je povinna.' }
+  }
+
+  const technologyConfig = TECHNOLOGY_CONFIGS.find(
+    (item) => item.name.toLowerCase() === technology.toLowerCase()
+  )
+  if (!technologyConfig) {
+    return { error: 'Vybrana technologia neexistuje.' }
+  }
+
+  const parsedStart = payload.startTime
+    ? new Date(payload.startTime)
+    : existingSlot
+      ? new Date(existingSlot.startTime)
+      : null
+
+  if (!parsedStart || Number.isNaN(parsedStart.getTime())) {
+    return { error: 'Neplatny datum a cas zaciatku.' }
+  }
+
+  let parsedEnd: Date | null = null
+  if (payload.endTime) {
+    parsedEnd = new Date(payload.endTime)
+    if (Number.isNaN(parsedEnd.getTime())) {
+      return { error: 'Neplatny datum a cas konca.' }
+    }
+  }
+
+  if (!parsedEnd) {
+    if (mode === 'create') {
+      parsedEnd = new Date(parsedStart.getTime() + technologyConfig.durationHours * 60 * 60 * 1000)
+    } else if (existingSlot) {
+      parsedEnd = new Date(existingSlot.endTime)
+    }
+  }
+
+  if (!parsedEnd || parsedEnd <= parsedStart) {
+    return { error: 'Cas konca musi byt neskor ako cas zaciatku.' }
+  }
+
+  const capacityRaw = payload.capacity ?? existingSlot?.capacity ?? technologyConfig.capacity
+  const capacity = Number(capacityRaw)
+  if (!Number.isFinite(capacity) || capacity < 1 || !Number.isInteger(capacity)) {
+    return { error: 'Kapacita musi byt kladne cele cislo.' }
+  }
+
+  const bookedCount = existingSlot?.bookedCount ?? 0
+  if (capacity < bookedCount) {
+    return { error: 'Kapacita nemoze byt mensia ako aktualne obsadene miesta.' }
+  }
+
+  const status: SlotStatus = payload.status || existingSlot?.status || 'available'
+  if (!['available', 'full', 'blocked'].includes(status)) {
+    return { error: 'Neplatny stav slotu.' }
+  }
+
+  return {
+    data: {
+      technology: technologyConfig.name,
+      startTime: parsedStart.toISOString(),
+      endTime: parsedEnd.toISOString(),
+      capacity,
+      status
+    }
+  }
 }
 
 /**
@@ -275,12 +488,12 @@ router.get('/', (req: Request, res: Response) => {
       success: true,
       data: filtered,
       total: filtered.length,
-      note: 'Demo data: generated slots for the next 120 days. Booking updates capacity in-memory.'
+      note: 'Demo data: vygenerovane sloty na najblizsich 120 dni. Rezervacia aktualizuje kapacitu v pamati.'
     })
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch slots',
+      message: 'Nepodarilo sa nacitat sloty',
       error: process.env.NODE_ENV === 'development' ? String(error) : undefined
     })
   }
@@ -312,15 +525,246 @@ router.get('/technologies', (_req: Request, res: Response) => {
   try {
     return res.json({
       success: true,
-      data: TECHNOLOGIES,
-      total: TECHNOLOGIES.length
+      data: getTechnologyNames(),
+      total: TECHNOLOGY_CONFIGS.length
     })
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch technologies'
+      message: 'Nepodarilo sa nacitat technologie'
     })
   }
+})
+
+router.get('/technology-configs', (_req: Request, res: Response) => {
+  return res.json({
+    success: true,
+    data: TECHNOLOGY_CONFIGS,
+    total: TECHNOLOGY_CONFIGS.length
+  })
+})
+
+router.post('/technology-configs', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  const validation = validateTechnologyPayload(req.body as TechnologyConfigPayload)
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ success: false, message: validation.error })
+  }
+
+  const alreadyExists = TECHNOLOGY_CONFIGS.some(
+    (item) => item.name.toLowerCase() === validation.data!.name.toLowerCase()
+  )
+  if (alreadyExists) {
+    return res.status(409).json({ success: false, message: 'Technologia s tymto nazvom uz existuje.' })
+  }
+
+  TECHNOLOGY_CONFIGS = [...TECHNOLOGY_CONFIGS, validation.data]
+  const resetInfo = resetDemoReservationData()
+
+  return res.status(201).json({
+    success: true,
+    message: 'Technologia bola pridana. Kalendár bol regenerovaný.',
+    clearedReservations: resetInfo.clearedReservations,
+    data: validation.data
+  })
+})
+
+router.put('/technology-configs/:name', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  const currentName = decodeURIComponent(req.params.name)
+  const existingIndex = TECHNOLOGY_CONFIGS.findIndex(
+    (item) => item.name.toLowerCase() === currentName.toLowerCase()
+  )
+
+  if (existingIndex < 0) {
+    return res.status(404).json({ success: false, message: 'Technologia nebola najdena.' })
+  }
+
+  const validation = validateTechnologyPayload(req.body as TechnologyConfigPayload)
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ success: false, message: validation.error })
+  }
+
+  const duplicateName = TECHNOLOGY_CONFIGS.some(
+    (item, index) =>
+      index !== existingIndex && item.name.toLowerCase() === validation.data!.name.toLowerCase()
+  )
+  if (duplicateName) {
+    return res.status(409).json({ success: false, message: 'Technologia s tymto nazvom uz existuje.' })
+  }
+
+  const updatedConfigs = [...TECHNOLOGY_CONFIGS]
+  updatedConfigs[existingIndex] = validation.data
+  TECHNOLOGY_CONFIGS = updatedConfigs
+
+  const resetInfo = resetDemoReservationData()
+
+  return res.json({
+    success: true,
+    message: 'Technologia bola upravena. Kalendár bol regenerovaný.',
+    clearedReservations: resetInfo.clearedReservations,
+    data: validation.data
+  })
+})
+
+router.delete('/technology-configs/:name', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  if (TECHNOLOGY_CONFIGS.length <= 1) {
+    return res.status(400).json({
+      success: false,
+      message: 'Musi zostat aspon jedna technologia.'
+    })
+  }
+
+  const targetName = decodeURIComponent(req.params.name)
+  const nextConfigs = TECHNOLOGY_CONFIGS.filter(
+    (item) => item.name.toLowerCase() !== targetName.toLowerCase()
+  )
+
+  if (nextConfigs.length === TECHNOLOGY_CONFIGS.length) {
+    return res.status(404).json({ success: false, message: 'Technologia nebola najdena.' })
+  }
+
+  TECHNOLOGY_CONFIGS = nextConfigs
+  const resetInfo = resetDemoReservationData()
+
+  return res.json({
+    success: true,
+    message: 'Technologia bola odstranena. Kalendár bol regenerovaný.',
+    clearedReservations: resetInfo.clearedReservations
+  })
+})
+
+router.post('/admin-slots', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  const validation = validateAdminSlotPayload(req.body as AdminSlotPayload, 'create')
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ success: false, message: validation.error })
+  }
+
+  const duplicate = MOCK_SLOTS.find(
+    (slot) =>
+      slot.technology.toLowerCase() === validation.data!.technology.toLowerCase() &&
+      slot.startTime === validation.data!.startTime
+  )
+
+  if (duplicate) {
+    return res.status(409).json({
+      success: false,
+      message: 'Slot pre tuto technologiu v danom case uz existuje.'
+    })
+  }
+
+  const newSlotNumber =
+    MOCK_SLOTS.reduce((max, slot) => {
+      const parsed = Number(slot.id.replace('slot-', ''))
+      return Number.isFinite(parsed) ? Math.max(max, parsed) : max
+    }, 0) + 1
+
+  const newSlot: CalendarSlot = {
+    id: `slot-${newSlotNumber}`,
+    technology: validation.data.technology,
+    startTime: validation.data.startTime,
+    endTime: validation.data.endTime,
+    capacity: validation.data.capacity,
+    bookedCount: 0,
+    status: validation.data.status
+  }
+
+  MOCK_SLOTS.push(newSlot)
+
+  return res.status(201).json({
+    success: true,
+    message: 'Termin bol ulozeny do kalendara.',
+    data: {
+      ...newSlot,
+      status: getSlotStatus(newSlot)
+    }
+  })
+})
+
+router.put('/admin-slots/:id', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  const slot = MOCK_SLOTS.find((item) => item.id === req.params.id)
+  if (!slot) {
+    return res.status(404).json({ success: false, message: 'Slot nebol najdeny.' })
+  }
+
+  const validation = validateAdminSlotPayload(req.body as AdminSlotPayload, 'update', slot)
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ success: false, message: validation.error })
+  }
+
+  const duplicate = MOCK_SLOTS.find(
+    (item) =>
+      item.id !== slot.id &&
+      item.technology.toLowerCase() === validation.data!.technology.toLowerCase() &&
+      item.startTime === validation.data!.startTime
+  )
+
+  if (duplicate) {
+    return res.status(409).json({
+      success: false,
+      message: 'Slot pre tuto technologiu v danom case uz existuje.'
+    })
+  }
+
+  slot.technology = validation.data.technology
+  slot.startTime = validation.data.startTime
+  slot.endTime = validation.data.endTime
+  slot.capacity = validation.data.capacity
+  slot.status = validation.data.status
+  slot.status = getSlotStatus(slot)
+
+  return res.json({
+    success: true,
+    message: 'Termin bol upraveny.',
+    data: {
+      ...slot,
+      status: getSlotStatus(slot)
+    }
+  })
+})
+
+router.delete('/admin-slots/:id', (req: Request, res: Response) => {
+  if (!ensureAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Admin access required' })
+  }
+
+  const slotIndex = MOCK_SLOTS.findIndex((item) => item.id === req.params.id)
+  if (slotIndex < 0) {
+    return res.status(404).json({ success: false, message: 'Slot nebol najdeny.' })
+  }
+
+  const slot = MOCK_SLOTS[slotIndex]
+  if (slot.bookedCount > 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Slot obsahuje rezervacie. Najskor vymazte alebo resetujte rezervacie.'
+    })
+  }
+
+  MOCK_SLOTS.splice(slotIndex, 1)
+
+  return res.json({
+    success: true,
+    message: 'Termin bol odstraneny z kalendara.'
+  })
 })
 
 /**
@@ -334,7 +778,7 @@ router.get('/:id', (req: Request, res: Response) => {
     if (!slot) {
       return res.status(404).json({
         success: false,
-        message: 'Slot not found'
+        message: 'Slot nebol najdeny'
       })
     }
 
@@ -348,7 +792,7 @@ router.get('/:id', (req: Request, res: Response) => {
   } catch {
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch slot'
+      message: 'Nepodarilo sa nacitat slot'
     })
   }
 })
@@ -373,44 +817,62 @@ router.post('/:id/book', (req: Request, res: Response) => {
     if (!slot) {
       return res.status(404).json({
         success: false,
-        message: 'Slot not found'
+        message: 'Slot nebol najdeny'
       })
     }
+
+    const submittedTechnologies = Array.isArray(payload.selectedTechnologies)
+      ? payload.selectedTechnologies
+          .filter((tech): tech is string => typeof tech === 'string')
+          .map((tech) => tech.trim())
+          .filter((tech) => tech.length > 0)
+      : []
+    const selectedTechnologies = Array.from(new Set([slot.technology, ...submittedTechnologies]))
 
     slot.status = getSlotStatus(slot)
 
     if (slot.status === 'blocked') {
       return res.status(400).json({
         success: false,
-        message: 'This slot is blocked and cannot be reserved.'
+        message: 'Tento slot je blokovany a nie je mozne ho rezervovat.'
       })
     }
 
     if (!Number.isInteger(numberOfParticipants) || numberOfParticipants < 1) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid number of participants'
+        message: 'Neplatny pocet ucastnikov'
       })
     }
 
     if (!Number.isInteger(reservationDays) || reservationDays < BOOKING_RULES.minDays) {
       return res.status(400).json({
         success: false,
-        message: `Reservation must be at least ${BOOKING_RULES.minDays} day(s)`
+        message: `Rezervacia musi byt aspon na ${BOOKING_RULES.minDays} den/dni`
       })
     }
 
     if (eventType !== 'school' && eventType !== 'public') {
       return res.status(400).json({
         success: false,
-        message: 'Invalid event type. Use "school" or "public".'
+        message: 'Neplatny typ podujatia. Pouzite "school" alebo "public".'
       })
     }
 
     if (!withinTtsk) {
       return res.status(400).json({
         success: false,
-        message: 'Trailer transport is currently supported only within TTSK.'
+        message: 'Prevoz privesu je momentalne podporeny iba v ramci TTSK.'
+      })
+    }
+
+    const hasUnknownTechnology = selectedTechnologies.some(
+      (technologyName) => !getTechnologyNames().includes(technologyName)
+    )
+    if (hasUnknownTechnology) {
+      return res.status(400).json({
+        success: false,
+        message: 'Rezervacia obsahuje neplatnu technologiu.'
       })
     }
 
@@ -418,7 +880,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
     if (!parsedTime) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid arrival time format. Use HH:mm.'
+        message: 'Neplatny format casu prichodu. Pouzite HH:mm.'
       })
     }
 
@@ -426,7 +888,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
     if (requestedHourDecimal < BOOKING_RULES.firstDayArrivalNotBeforeHour) {
       return res.status(400).json({
         success: false,
-        message: `First-day arrival should be at or after ${BOOKING_RULES.firstDayArrivalNotBeforeHour}:00.`
+        message: `Prichod v prvy den ma byt od ${BOOKING_RULES.firstDayArrivalNotBeforeHour}:00.`
       })
     }
 
@@ -434,8 +896,41 @@ router.post('/:id/book', (req: Request, res: Response) => {
     if (numberOfParticipants > availableSpaces) {
       return res.status(400).json({
         success: false,
-        message: `Not enough spaces available. ${availableSpaces} spaces remaining.`
+        message: `Nedostatok volnych miest. Zostava ${availableSpaces} miest.`
       })
+    }
+
+    const relatedSlots = MOCK_SLOTS.filter((item) => item.startTime === slot.startTime)
+
+    const requiredSlots: CalendarSlot[] = []
+    for (const technologyName of selectedTechnologies) {
+      const requiredSlot = relatedSlots.find((item) => item.technology === technologyName)
+
+      if (!requiredSlot) {
+        return res.status(400).json({
+          success: false,
+          message: `Technologia ${technologyName} nie je dostupna v tomto termine.`
+        })
+      }
+
+      requiredSlot.status = getSlotStatus(requiredSlot)
+
+      if (requiredSlot.status === 'blocked') {
+        return res.status(400).json({
+          success: false,
+          message: `Technologia ${technologyName} je v tomto termine blokovana.`
+        })
+      }
+
+      const technologyAvailableSpaces = requiredSlot.capacity - requiredSlot.bookedCount
+      if (numberOfParticipants > technologyAvailableSpaces) {
+        return res.status(400).json({
+          success: false,
+          message: `Technologia ${technologyName} nema dostatok miest. Zostava ${technologyAvailableSpaces} miest.`
+        })
+      }
+
+      requiredSlots.push(requiredSlot)
     }
 
     const warnings: string[] = []
@@ -453,15 +948,19 @@ router.post('/:id/book', (req: Request, res: Response) => {
 
     warnings.push(LOGISTICS_NOTE)
 
-    // Apply booking on slot capacity in demo mode.
-    slot.bookedCount += numberOfParticipants
-    slot.status = getSlotStatus(slot)
+    // Apply booking on all selected technologies for the same time window.
+    for (const requiredSlot of requiredSlots) {
+      requiredSlot.bookedCount += numberOfParticipants
+      requiredSlot.status = getSlotStatus(requiredSlot)
+    }
 
     const requestUser = getUserFromRequest(req)
     const reservation: DemoReservation = {
       id: `res-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
       slotId: slot.id,
       technology: slot.technology,
+      selectedTechnologies,
+      linkedSlotIds: requiredSlots.map((requiredSlot) => requiredSlot.id),
       startTime: slot.startTime,
       endTime: slot.endTime,
       numberOfParticipants,
@@ -479,7 +978,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
         ? {
             id: requestUser.id,
             email: requestUser.email,
-            schoolName: requestUser.email || 'School account'
+            schoolName: requestUser.email || 'Skolsky ucet'
           }
         : undefined
     }
@@ -488,7 +987,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
 
     return res.json({
       success: true,
-      message: 'Booking validated successfully and slot has been reserved.',
+      message: 'Rezervacia bola uspesne overena a slot bol rezervovany.',
       warnings,
       guidance: {
         transportRegion: BOOKING_RULES.transportRegion,
@@ -501,12 +1000,22 @@ router.post('/:id/book', (req: Request, res: Response) => {
         ...slot,
         status: getSlotStatus(slot),
         remainingSpaces: slot.capacity - slot.bookedCount
-      }
+      },
+      selectedTechnologySlotsAfterBooking: requiredSlots.map((requiredSlot) => ({
+        id: requiredSlot.id,
+        technology: requiredSlot.technology,
+        capacity: requiredSlot.capacity,
+        bookedCount: requiredSlot.bookedCount,
+        remainingSpaces: requiredSlot.capacity - requiredSlot.bookedCount,
+        status: getSlotStatus(requiredSlot)
+      }))
     })
-  } catch {
+  } catch (error) {
+    console.error('Calendar booking error:', error)
     return res.status(500).json({
       success: false,
-      message: 'Failed to book slot'
+      message: 'Nepodarilo sa rezervovat slot',
+      error: process.env.NODE_ENV === 'development' ? String(error) : undefined
     })
   }
 })

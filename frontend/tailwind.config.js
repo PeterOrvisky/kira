@@ -6,10 +6,22 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Manrope', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['Fraunces', 'Georgia', 'serif']
+        sans: ['TT Hoves Pro', 'Segoe UI', 'Tahoma', 'Arial', 'sans-serif'],
+        display: ['TT Hoves Pro', 'Segoe UI', 'Tahoma', 'Arial', 'sans-serif']
       },
       colors: {
+        blue: {
+          50: '#f2f6ff',
+          100: '#e6edff',
+          200: '#c9d8f8',
+          300: '#a6beee',
+          400: '#6e90d6',
+          500: '#3f66bb',
+          600: '#2b509f',
+          700: '#1B3F92',
+          800: '#17357a',
+          900: '#132d67'
+        },
         ink: {
           50: '#f7f8fb',
           100: '#eef2f8',

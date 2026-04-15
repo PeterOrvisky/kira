@@ -24,8 +24,8 @@ function App() {
       <AuthProvider>
         <div className="relative min-h-screen overflow-x-hidden text-slate-900">
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute left-[-6rem] top-24 h-64 w-64 rounded-full bg-teal-500/10 blur-3xl" />
-            <div className="absolute right-[-5rem] top-48 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
+            <div className="absolute left-[-6rem] top-24 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl" />
+            <div className="absolute right-[-5rem] top-48 h-72 w-72 rounded-full bg-sky-400/10 blur-3xl" />
             <div className="absolute bottom-[-6rem] left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-sky-400/10 blur-3xl" />
           </div>
 

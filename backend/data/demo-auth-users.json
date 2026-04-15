@@ -40,5 +40,27 @@
     "verificationToken": null,
     "passwordResetToken": null,
     "passwordResetTokenExpiry": null
+  },
+  {
+    "id": "8bfb6853-c809-4aca-b846-c31cf1665dc1",
+    "email": "peter.orvisky2@gmail.com",
+    "passwordHash": "$2b$10$tRY2RnOJPXFX6U6F5kHrXuAqVC.0XPIhkzNbmqRIw5ooDQatFu05S",
+    "firstName": "Peter",
+    "lastName": "Orviský",
+    "schoolName": "ucm",
+    "schoolCity": "trnava",
+    "schoolAddress": "sadasdas a",
+    "schoolIco": "26153112",
+    "contactPerson": "asdsadas",
+    "contactPhone": "090251653",
+    "role": "user",
+    "emailVerified": true,
+    "active": true,
+    "gdprConsent": true,
+    "createdAt": "2026-04-15T14:58:47.389Z",
+    "updatedAt": "2026-04-15T14:58:47.473Z",
+    "verificationToken": null,
+    "passwordResetToken": null,
+    "passwordResetTokenExpiry": null
   }
 ]

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiClient from '@services/api'
 
@@ -15,14 +15,28 @@ interface WizardFormData {
   materialRequirements: string
 }
 
+interface SlotOption {
+  id: string
+  technology: string
+  startTime: string
+  endTime: string
+  capacity: number
+  bookedCount: number
+  status: 'available' | 'full' | 'blocked'
+}
+
 export default function ReservationWizardPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const slotId = searchParams.get('slotId')
-  const technology = searchParams.get('technology') || 'Selected technology'
+  const technology = searchParams.get('technology') || 'Vybraná technológia'
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [technologies, setTechnologies] = useState<string[]>([])
+  const [selectedTechnologies, setSelectedTechnologies] = useState<string[]>([technology])
+  const [slotOptions, setSlotOptions] = useState<SlotOption[]>([])
+  const [slotWindow, setSlotWindow] = useState<{ startTime: string; endTime: string } | null>(null)
   const [formData, setFormData] = useState<WizardFormData>({
     numberOfParticipants: '',
     reservationDays: '2',
@@ -48,6 +62,79 @@ export default function ReservationWizardPage() {
     setError(null)
   }
 
+  useEffect(() => {
+    const fetchTechnologies = async () => {
+      try {
+        if (!slotId) {
+          return
+        }
+
+        const slotResponse = await apiClient.get(`/api/calendar/${slotId}`)
+        const baseSlot = slotResponse.data?.data as SlotOption | undefined
+        if (!baseSlot) {
+          return
+        }
+
+        setSlotWindow({ startTime: baseSlot.startTime, endTime: baseSlot.endTime })
+
+        const allSlotsResponse = await apiClient.get('/api/calendar')
+        const allSlots = (allSlotsResponse.data?.data || []) as SlotOption[]
+
+        const relatedSlots = allSlots.filter((slot) => slot.startTime === baseSlot.startTime)
+
+        setSlotOptions(relatedSlots)
+        setTechnologies(relatedSlots.map((slot) => slot.technology))
+
+        const initiallyAvailable = relatedSlots
+          .filter((slot) => slot.status === 'available' && slot.capacity - slot.bookedCount > 0)
+          .map((slot) => slot.technology)
+
+        if (initiallyAvailable.includes(technology)) {
+          setSelectedTechnologies([technology])
+        } else if (initiallyAvailable.length > 0) {
+          setSelectedTechnologies([initiallyAvailable[0]])
+        } else {
+          setSelectedTechnologies([])
+        }
+      } catch (fetchError) {
+        console.error('Nepodarilo sa nacitat technologie:', fetchError)
+      }
+    }
+
+    fetchTechnologies()
+  }, [technology, slotId])
+
+  const isTechnologyAvailable = (technologyName: string) => {
+    const option = slotOptions.find((slot) => slot.technology === technologyName)
+    if (!option) {
+      return false
+    }
+
+    const participants = Number(formData.numberOfParticipants) || 0
+    const remaining = option.capacity - option.bookedCount
+
+    return option.status === 'available' && (participants < 1 || remaining >= participants)
+  }
+
+  const toggleTechnology = (technologyName: string) => {
+    setSelectedTechnologies((prev) => {
+      if (prev.includes(technologyName)) {
+        if (prev.length === 1) {
+          return prev
+        }
+
+        return prev.filter((item) => item !== technologyName)
+      }
+
+      if (!isTechnologyAvailable(technologyName)) {
+        return prev
+      }
+
+      return [...prev, technologyName]
+    })
+    setError(null)
+  }
+
   const validateCurrentStep = () => {
     if (step === 1) {
       const participants = Number(formData.numberOfParticipants)
@@ -59,14 +146,27 @@ export default function ReservationWizardPage() {
       }
 
       if (!Number.isInteger(reservationDays) || reservationDays < 1) {
-        setError('Dlzka rezervacie musi byt aspon 1 den.')
+        setError('Dĺžka rezervácie musí byť aspoň 1 deň.')
+        return false
+      }
+
+      if (selectedTechnologies.length === 0) {
+        setError('Vyber aspon jednu technológiu.')
+        return false
+      }
+
+      const hasUnavailableSelectedTechnology = selectedTechnologies.some(
+        (technologyName) => !isTechnologyAvailable(technologyName)
+      )
+      if (hasUnavailableSelectedTechnology) {
+        setError('Niektora z vybranych technologii uz nie je dostupna pre zvoleny pocet ucastnikov.')
         return false
       }
     }
 
     if (step === 2) {
       if (!formData.purpose.trim()) {
-        setError('Dopln ucel navstevy.')
+        setError('Doplň účel návštevy.')
         return false
       }
 
@@ -108,7 +208,7 @@ export default function ReservationWizardPage() {
     }
 
     if (!slotId) {
-      setError('Chyba slotId. Vrat sa do kalendara a vyber termin znovu.')
+      setError('Chyba slotId. Vráť sa do kalendára a vyber termín znovu.')
       return
     }
 
@@ -121,6 +221,7 @@ export default function ReservationWizardPage() {
         eventType: formData.eventType,
         requestedArrivalTime: formData.requestedArrivalTime,
         withinTtsk: formData.withinTtsk,
+        selectedTechnologies,
         purpose: formData.purpose,
         additionalNotes: formData.additionalNotes,
         materialRequirements: formData.materialRequirements
@@ -134,7 +235,7 @@ export default function ReservationWizardPage() {
         }
       })
     } catch (error: any) {
-      setError(error?.response?.data?.message || 'Rezervacia zlyhala. Skus to prosim znova.')
+      setError(error?.response?.data?.message || 'Rezervácia zlyhala. Skús to prosím znova.')
     } finally {
       setLoading(false)
     }
@@ -147,20 +248,26 @@ export default function ReservationWizardPage() {
     <div className="mx-auto max-w-4xl">
       <div className="kira-panel p-8 sm:p-10">
         <div className="space-y-3">
-          <p className="kira-eyebrow">Reservation wizard</p>
-          <h1 className="text-4xl font-bold text-slate-950">Create Reservation</h1>
+          <p className="kira-eyebrow">Rezervačný wizard</p>
+          <h1 className="text-4xl font-bold text-slate-950">Vytvorenie rezervácie</h1>
           <p className="text-slate-600">
-          Vybrana technologia: <strong>{technology}</strong>
+          Primárna technológia slotu: <strong>{technology}</strong>
           </p>
+          {slotWindow && (
+            <p className="text-sm text-slate-500">
+              Dostupné kombinácie platia pre čas štartu: {new Date(slotWindow.startTime).toLocaleString('sk-SK')}.
+              Dĺžka jednotlivých technológií sa môže líšiť.
+            </p>
+          )}
         </div>
 
         {/* Progress Indicator */}
         <div className="mb-8 mt-8 flex justify-between gap-3">
           {[1, 2, 3].map(s => (
             <div key={s} className={`flex-1 rounded-full border px-4 py-2 text-center text-sm font-semibold ${
-              step >= s ? 'border-teal-200 bg-teal-50 text-teal-800' : 'border-slate-200 bg-slate-50 text-slate-500'
+              step >= s ? 'border-blue-200 bg-blue-50 text-blue-800' : 'border-slate-200 bg-slate-50 text-slate-500'
             }`}>
-              Step {s}
+              Krok {s}
             </div>
           ))}
         </div>
@@ -170,7 +277,41 @@ export default function ReservationWizardPage() {
           {step === 1 && (
             <>
               <div>
-                <label className="kira-label mb-2">Number of Participants</label>
+                <label className="kira-label mb-3">Technológie pre rezerváciu</label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {technologies.map((tech) => {
+                    const isSelected = selectedTechnologies.includes(tech)
+                    const isAvailable = isTechnologyAvailable(tech)
+                    const slotOption = slotOptions.find((slot) => slot.technology === tech)
+                    const remainingSpaces = slotOption ? slotOption.capacity - slotOption.bookedCount : 0
+
+                    return (
+                      <button
+                        key={tech}
+                        type="button"
+                        onClick={() => toggleTechnology(tech)}
+                        disabled={!isAvailable && !isSelected}
+                        className={`rounded-xl border px-3 py-2 text-left text-sm font-semibold transition ${
+                          isSelected
+                            ? 'border-blue-300 bg-blue-50 text-blue-800'
+                            : isAvailable
+                              ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                              : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        <span className="block">{tech}</span>
+                        <span className="mt-1 block text-xs font-normal">
+                          {isAvailable ? `Voľné miesta: ${remainingSpaces}` : `Nedostupné (voľné: ${Math.max(remainingSpaces, 0)})`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="kira-help mt-2">Môžeš zvoliť jednu alebo viac technológií.</p>
+              </div>
+
+              <div>
+                <label className="kira-label mb-2">Počet účastníkov</label>
                 <input
                   type="number"
                   name="numberOfParticipants"
@@ -183,7 +324,7 @@ export default function ReservationWizardPage() {
               </div>
 
               <div>
-                <label className="kira-label mb-2">Reservation Length (days)</label>
+                <label className="kira-label mb-2">Dĺžka rezervácie (dni)</label>
                 <input
                   type="number"
                   name="reservationDays"
@@ -198,21 +339,21 @@ export default function ReservationWizardPage() {
                 </p>
                 {oneDayException && (
                   <p className="kira-alert-info mt-2">
-                    Jednodenna rezervacia je povolena, ale berie sa ako vynimka.
+                    Jednodenná rezervácia je povolená, ale berie sa ako výnimka.
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="kira-label mb-2">Event Type</label>
+                <label className="kira-label mb-2">Typ podujatia</label>
                 <select
                   name="eventType"
                   value={formData.eventType}
                   onChange={handleTextChange}
                   className="kira-select"
                 >
-                  <option value="school">School workshop</option>
-                  <option value="public">Public / festival event</option>
+                  <option value="school">Školský workshop</option>
+                  <option value="public">Verejné / festivalové podujatie</option>
                 </select>
                 {isPublicEvent && (
                   <p className="kira-alert-info mt-2">
@@ -228,7 +369,7 @@ export default function ReservationWizardPage() {
           {step === 2 && (
             <>
               <div>
-                <label className="kira-label mb-2">Purpose of Visit</label>
+                <label className="kira-label mb-2">Účel návštevy</label>
                 <textarea
                   name="purpose"
                   value={formData.purpose}
@@ -240,7 +381,7 @@ export default function ReservationWizardPage() {
               </div>
 
               <div>
-                <label className="kira-label mb-2">Requested First-Day Arrival</label>
+                <label className="kira-label mb-2">Požadovaný príchod v prvý deň</label>
                 <input
                   type="time"
                   name="requestedArrivalTime"
@@ -266,7 +407,7 @@ export default function ReservationWizardPage() {
               </div>
 
               <div>
-                <label className="kira-label mb-2">Additional Notes</label>
+                <label className="kira-label mb-2">Dopĺňujúce poznámky</label>
                 <textarea
                   name="additionalNotes"
                   value={formData.additionalNotes}
@@ -277,7 +418,7 @@ export default function ReservationWizardPage() {
               </div>
 
               <div>
-                <label className="kira-label mb-2">Material Requirements</label>
+                <label className="kira-label mb-2">Materiálové požiadavky</label>
                 <textarea
                   name="materialRequirements"
                   value={formData.materialRequirements}
@@ -293,16 +434,17 @@ export default function ReservationWizardPage() {
           {/* Step 3: Review */}
           {step === 3 && (
             <div className="space-y-4 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-5">
-              <h3 className="text-2xl font-bold text-slate-950">Review Your Reservation</h3>
+              <h3 className="text-2xl font-bold text-slate-950">Kontrola rezervácie</h3>
               <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
-                <p><strong>Technology:</strong> {technology}</p>
-                <p><strong>Participants:</strong> {formData.numberOfParticipants}</p>
-                <p><strong>Reservation Length:</strong> {formData.reservationDays} day(s)</p>
-                <p><strong>Event Type:</strong> {formData.eventType === 'school' ? 'School workshop' : 'Public / festival event'}</p>
-                <p><strong>First-day Arrival:</strong> {formData.requestedArrivalTime}</p>
-                <p><strong>Region:</strong> {formData.withinTtsk ? 'TTSK' : 'Outside TTSK'}</p>
+                <p><strong>Technológia:</strong> {technology}</p>
+                <p><strong>Zvolené technológie:</strong> {selectedTechnologies.join(', ')}</p>
+                <p><strong>Účastníci:</strong> {formData.numberOfParticipants}</p>
+                <p><strong>Dĺžka rezervácie:</strong> {formData.reservationDays} deň/dni</p>
+                <p><strong>Typ podujatia:</strong> {formData.eventType === 'school' ? 'Školský workshop' : 'Verejné / festivalové podujatie'}</p>
+                <p><strong>Príchod v prvý deň:</strong> {formData.requestedArrivalTime}</p>
+                <p><strong>Region:</strong> {formData.withinTtsk ? 'TTSK' : 'Mimo TTSK'}</p>
               </div>
-              <p className="text-sm text-slate-700"><strong>Purpose:</strong> {formData.purpose}</p>
+              <p className="text-sm text-slate-700"><strong>Účel:</strong> {formData.purpose}</p>
 
               {isPublicEvent && (
                 <p className="kira-alert-info">
@@ -310,7 +452,7 @@ export default function ReservationWizardPage() {
                 </p>
               )}
 
-              <p className="kira-help mt-4">Click Submit to send your reservation for admin approval.</p>
+              <p className="kira-help mt-4">Kliknutím na Odoslať pošlete rezerváciu na schválenie administrátorovi.</p>
             </div>
           )}
 
@@ -328,7 +470,7 @@ export default function ReservationWizardPage() {
               disabled={step === 1}
               className="kira-btn-secondary px-6 py-2"
             >
-              Back
+              Späť
             </button>
             
             {step < 3 ? (
@@ -337,7 +479,7 @@ export default function ReservationWizardPage() {
                 onClick={goToNextStep}
                 className="kira-btn-primary px-6 py-2"
               >
-                Next
+                Ďalej
               </button>
             ) : (
               <button
@@ -345,7 +487,7 @@ export default function ReservationWizardPage() {
                 disabled={loading}
                 className="kira-btn-primary bg-emerald-600 px-6 py-2 hover:bg-emerald-700"
               >
-                {loading ? 'Submitting...' : 'Submit Reservation'}
+                {loading ? 'Odosielam...' : 'Odoslať rezerváciu'}
               </button>
             )}
           </div>
