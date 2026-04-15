@@ -34,6 +34,21 @@ interface TechnologyConfigItem {
   durationHours: number
 }
 
+interface AdminAuditLogItem {
+  id: string
+  timestamp: string
+  action: string
+  location: string
+  entityType: string
+  entityId?: string
+  summary: string
+  actor?: {
+    id?: string
+    email?: string
+    role?: string
+  }
+}
+
 export default function AdminPage() {
   const user = useAuthStore(state => state.user)
   const [activeTab, setActiveTab] = useState('reservations')
@@ -41,6 +56,7 @@ export default function AdminPage() {
   const [slots, setSlots] = useState<CalendarSlot[]>([])
   const [technologies, setTechnologies] = useState<string[]>([])
   const [technologyConfigs, setTechnologyConfigs] = useState<TechnologyConfigItem[]>([])
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [processingReservationId, setProcessingReservationId] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
@@ -53,6 +69,9 @@ export default function AdminPage() {
   const [termSubmitting, setTermSubmitting] = useState(false)
   const [editingTechnologyName, setEditingTechnologyName] = useState<string | null>(null)
   const [editingSlotId, setEditingSlotId] = useState<string | null>(null)
+  const [isTermModalOpen, setIsTermModalOpen] = useState(false)
+  const [termCalendarMonth, setTermCalendarMonth] = useState(new Date())
+  const [selectedTermDate, setSelectedTermDate] = useState(new Date())
   const [technologyForm, setTechnologyForm] = useState<TechnologyConfigItem>({
     name: '',
     capacity: 12,
@@ -66,10 +85,10 @@ export default function AdminPage() {
   const [termForm, setTermForm] = useState({
     technology: '',
     date: '',
-    time: '10:00',
-    durationHours: 2,
-    capacity: 12,
-    status: 'available' as 'available' | 'full' | 'blocked'
+    time: '',
+    durationHours: '',
+    capacity: '',
+    status: '' as '' | 'available' | 'full' | 'blocked'
   })
   const [editTermForm, setEditTermForm] = useState({
     technology: '',
@@ -92,11 +111,18 @@ export default function AdminPage() {
   const fetchAdminData = async () => {
     try {
       setLoading(true)
-      const [reservationsResponse, slotsResponse, technologiesResponse, technologyConfigsResponse] = await Promise.all([
+      const [
+        reservationsResponse,
+        slotsResponse,
+        technologiesResponse,
+        technologyConfigsResponse,
+        auditLogsResponse
+      ] = await Promise.all([
         apiClient.get('/api/reservations'),
         apiClient.get('/api/calendar'),
         apiClient.get('/api/calendar/technologies'),
-        apiClient.get('/api/calendar/technology-configs')
+        apiClient.get('/api/calendar/technology-configs'),
+        apiClient.get('/api/admin/audit-logs')
       ])
 
       setReservations(reservationsResponse.data.data || [])
@@ -104,22 +130,8 @@ export default function AdminPage() {
       setTechnologies(technologiesResponse.data.data || [])
       const fetchedConfigs = technologyConfigsResponse.data.data || []
       setTechnologyConfigs(fetchedConfigs)
+      setAuditLogs(auditLogsResponse.data.data || [])
 
-      if (fetchedConfigs.length > 0) {
-        setTermForm((prev) => {
-          if (prev.technology) {
-            return prev
-          }
-
-          const firstConfig = fetchedConfigs[0]
-          return {
-            ...prev,
-            technology: firstConfig.name,
-            capacity: firstConfig.capacity,
-            durationHours: firstConfig.durationHours
-          }
-        })
-      }
     } catch (error) {
       console.error('Failed to fetch data')
     } finally {
@@ -224,6 +236,20 @@ export default function AdminPage() {
     return `${year}-${month}-${day}`
   }
 
+  const formatDateForInput = (date: Date): string => {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
+  const getMinCreateTermDate = (): string => {
+    const minDate = new Date()
+    minDate.setHours(0, 0, 0, 0)
+    minDate.setDate(minDate.getDate() + 1)
+    return formatDateForInput(minDate)
+  }
+
   const toInputTime = (isoValue: string): string => {
     const date = new Date(isoValue)
     const hours = String(date.getHours()).padStart(2, '0')
@@ -249,6 +275,22 @@ export default function AdminPage() {
       hour: '2-digit',
       minute: '2-digit'
     })
+
+  const getStatusLabel = (status: 'available' | 'full' | 'blocked') => {
+    if (status === 'available') return 'Voľný'
+    if (status === 'full') return 'Plný'
+    return 'Blokovaný'
+  }
+
+  const getStatusClasses = (status: 'available' | 'full' | 'blocked') => {
+    if (status === 'available') {
+      return 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+    }
+    if (status === 'full') {
+      return 'bg-rose-100 text-rose-800 border border-rose-200'
+    }
+    return 'bg-slate-200 text-slate-700 border border-slate-300'
+  }
 
   const handleApprove = async (reservationId: string) => {
     try {
@@ -311,9 +353,7 @@ export default function AdminPage() {
       setTechnologyActionMessage(null)
 
       const response = await apiClient.post('/api/calendar/technology-configs', technologyForm)
-      setTechnologyActionMessage(
-        `${response.data?.message || 'Technológia bola pridaná.'} Vymazané rezervácie: ${response.data?.clearedReservations ?? 0}.`
-      )
+      setTechnologyActionMessage(response.data?.message || 'Technológia bola pridaná.')
 
       setTechnologyForm({
         name: '',
@@ -352,9 +392,7 @@ export default function AdminPage() {
         editTechnologyForm
       )
 
-      setTechnologyActionMessage(
-        `${response.data?.message || 'Technológia bola upravená.'} Vymazané rezervácie: ${response.data?.clearedReservations ?? 0}.`
-      )
+      setTechnologyActionMessage(response.data?.message || 'Technológia bola upravená.')
       cancelEditTechnology()
       await fetchAdminData()
     } catch (error: any) {
@@ -381,9 +419,7 @@ export default function AdminPage() {
         `/api/calendar/technology-configs/${encodeURIComponent(name)}`
       )
 
-      setTechnologyActionMessage(
-        `${response.data?.message || 'Technológia bola odstránená.'} Vymazané rezervácie: ${response.data?.clearedReservations ?? 0}.`
-      )
+      setTechnologyActionMessage(response.data?.message || 'Technológia bola odstránená.')
       await fetchAdminData()
     } catch (error: any) {
       setTechnologyActionError(error?.response?.data?.message || 'Odstránenie technológie zlyhalo.')
@@ -393,18 +429,36 @@ export default function AdminPage() {
   }
 
   const handleTermTechnologyChange = (technologyName: string) => {
-    const selectedConfig = technologyConfigs.find((config) => config.name === technologyName)
     setTermForm((prev) => ({
       ...prev,
-      technology: technologyName,
-      capacity: selectedConfig?.capacity ?? prev.capacity,
-      durationHours: selectedConfig?.durationHours ?? prev.durationHours
+      technology: technologyName
     }))
   }
 
   const handleCreateTerm = async () => {
-    if (!termForm.technology || !termForm.date || !termForm.time) {
-      setTermActionError('Vyplňte technológiu, dátum a čas začiatku termínu.')
+    if (
+      !termForm.technology ||
+      !termForm.date ||
+      !termForm.time ||
+      termForm.durationHours === '' ||
+      termForm.capacity === '' ||
+      !termForm.status
+    ) {
+      setTermActionError('Vyplňte všetky polia pre nový termín.')
+      return
+    }
+
+    const durationHours = Number(termForm.durationHours)
+    const capacity = Number(termForm.capacity)
+    const minCreateTermDate = getMinCreateTermDate()
+
+    if (termForm.date < minCreateTermDate) {
+      setTermActionError('Nový termín je možné vytvoriť najskôr od zajtra.')
+      return
+    }
+
+    if (!Number.isFinite(durationHours) || durationHours <= 0 || !Number.isFinite(capacity) || capacity < 1) {
+      setTermActionError('Trvanie musí byť kladné číslo a kapacita musí byť aspoň 1.')
       return
     }
 
@@ -413,15 +467,27 @@ export default function AdminPage() {
       setTermActionError(null)
       setTermActionMessage(null)
 
-      const slotTimes = buildSlotTimes(termForm.date, termForm.time, Number(termForm.durationHours))
+      const slotTimes = buildSlotTimes(termForm.date, termForm.time, durationHours)
       const response = await apiClient.post('/api/calendar/admin-slots', {
         technology: termForm.technology,
         startTime: slotTimes.startTime,
         endTime: slotTimes.endTime,
-        capacity: Number(termForm.capacity),
+        capacity,
         status: termForm.status
       })
 
+      const createdDate = new Date(`${termForm.date}T00:00:00`)
+      setSelectedTermDate(createdDate)
+      setTermCalendarMonth(new Date(createdDate.getFullYear(), createdDate.getMonth(), 1))
+      setIsTermModalOpen(false)
+      setTermForm({
+        technology: '',
+        date: '',
+        time: '',
+        durationHours: '',
+        capacity: '',
+        status: ''
+      })
       setTermActionMessage(response.data?.message || 'Termín bol pridaný.')
       await fetchAdminData()
     } catch (error: any) {
@@ -431,12 +497,32 @@ export default function AdminPage() {
     }
   }
 
+  const openCreateTermModal = () => {
+    const minCreateTermDate = getMinCreateTermDate()
+    const selectedDate = toInputDate(selectedTermDate.toISOString())
+    const prefillingDate = selectedDate >= minCreateTermDate ? selectedDate : minCreateTermDate
+
+    setTermForm({
+      technology: '',
+      date: prefillingDate,
+      time: '',
+      durationHours: '',
+      capacity: '',
+      status: ''
+    })
+    setTermActionError(null)
+    setTermActionMessage(null)
+    setIsTermModalOpen(true)
+  }
+
   const startEditTerm = (slot: CalendarSlot) => {
     const durationHours = Number(
       ((new Date(slot.endTime).getTime() - new Date(slot.startTime).getTime()) / (60 * 60 * 1000)).toFixed(2)
     )
 
     setEditingSlotId(slot.id)
+    setTermCalendarMonth(new Date(slot.startTime))
+    setSelectedTermDate(new Date(slot.startTime))
     setEditTermForm({
       technology: slot.technology,
       date: toInputDate(slot.startTime),
@@ -515,6 +601,85 @@ export default function AdminPage() {
     (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
   )
 
+  const termCalendarDays = (() => {
+    const year = termCalendarMonth.getFullYear()
+    const month = termCalendarMonth.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const lastDay = new Date(year, month + 1, 0)
+    const daysInMonth = lastDay.getDate()
+    const startingDayOfWeek = firstDay.getDay()
+
+    const days: (number | null)[] = []
+    for (let i = 0; i < startingDayOfWeek; i += 1) {
+      days.push(null)
+    }
+    for (let i = 1; i <= daysInMonth; i += 1) {
+      days.push(i)
+    }
+
+    return days
+  })()
+
+  const termSlotsForMonth = sortedSlots.filter((slot) => {
+    const slotDate = new Date(slot.startTime)
+    return (
+      slotDate.getFullYear() === termCalendarMonth.getFullYear() &&
+      slotDate.getMonth() === termCalendarMonth.getMonth()
+    )
+  })
+
+  const termSlotsByDay = termSlotsForMonth.reduce((acc, slot) => {
+    const day = new Date(slot.startTime).getDate()
+    acc[day] = (acc[day] || 0) + 1
+    return acc
+  }, {} as Record<number, number>)
+
+  const slotsForSelectedTermDate = termSlotsForMonth
+    .filter((slot) => {
+      const slotDate = new Date(slot.startTime)
+      return (
+        slotDate.getFullYear() === selectedTermDate.getFullYear() &&
+        slotDate.getMonth() === selectedTermDate.getMonth() &&
+        slotDate.getDate() === selectedTermDate.getDate()
+      )
+    })
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+
+  const termMonthName = termCalendarMonth.toLocaleDateString('sk-SK', {
+    month: 'long',
+    year: 'numeric'
+  })
+
+  const handlePrevTermMonth = () => {
+    const nextMonth = new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth() - 1, 1)
+    setTermCalendarMonth(nextMonth)
+
+    const day = Math.min(
+      selectedTermDate.getDate(),
+      new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate()
+    )
+    setSelectedTermDate(new Date(nextMonth.getFullYear(), nextMonth.getMonth(), day))
+  }
+
+  const handleNextTermMonth = () => {
+    const nextMonth = new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth() + 1, 1)
+    setTermCalendarMonth(nextMonth)
+
+    const day = Math.min(
+      selectedTermDate.getDate(),
+      new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate()
+    )
+    setSelectedTermDate(new Date(nextMonth.getFullYear(), nextMonth.getMonth(), day))
+  }
+
+  const handleTermDateClick = (day: number | null) => {
+    if (day === null) {
+      return
+    }
+
+    setSelectedTermDate(new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth(), day))
+  }
+
   return (
     <div className="space-y-8 pb-4">
       <section className="kira-panel p-8 sm:p-10">
@@ -525,7 +690,7 @@ export default function AdminPage() {
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-3 rounded-[1.5rem] border border-slate-200 bg-white/70 p-3 shadow-sm">
-        {['reservations', 'technologies', 'users', 'reports'].map(tab => (
+        {['reservations', 'technologies', 'terms', 'users', 'reports', 'logs'].map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -535,7 +700,17 @@ export default function AdminPage() {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            {tab === 'reservations' ? 'rezervácie' : tab === 'technologies' ? 'technológie' : tab === 'users' ? 'užívatelia' : 'reporty'}
+            {tab === 'reservations'
+              ? 'rezervácie'
+              : tab === 'technologies'
+                ? 'technológie'
+                : tab === 'terms'
+                  ? 'termíny'
+                  : tab === 'users'
+                    ? 'užívatelia'
+                      : tab === 'logs'
+                        ? 'logy'
+                    : 'reporty'}
           </button>
         ))}
       </div>
@@ -593,8 +768,6 @@ export default function AdminPage() {
           <h2 className="mb-6 text-3xl font-bold text-slate-950">Správa technológií</h2>
           {technologyActionMessage && <div className="kira-alert-success">{technologyActionMessage}</div>}
           {technologyActionError && <div className="kira-alert-error">{technologyActionError}</div>}
-          {termActionMessage && <div className="kira-alert-success">{termActionMessage}</div>}
-          {termActionError && <div className="kira-alert-error">{termActionError}</div>}
 
           <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
             <h3 className="text-xl font-bold text-slate-950">Pridať novú technológiu</h3>
@@ -645,342 +818,461 @@ export default function AdminPage() {
             </button>
           </div>
 
-          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
-            <h3 className="text-xl font-bold text-slate-950">Termíny technológií v kalendári</h3>
-            <p className="mt-2 text-sm text-slate-600">
-              Tu nastavíte konkrétne dátumy a časy termínov. Tieto termíny sa okamžite zobrazia na stránke Kalendár.
-            </p>
-            <div className="mt-4 grid gap-3 lg:grid-cols-6">
-              <label className="space-y-1 lg:col-span-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Technológia</span>
-                <select
-                  className="kira-input"
-                  value={termForm.technology}
-                  onChange={(event) => handleTermTechnologyChange(event.target.value)}
-                >
-                  <option value="">Vyber technológiu</option>
-                  {technologyConfigs.map((config) => (
-                    <option key={config.name} value={config.name}>{config.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dátum</span>
-                <input
-                  type="date"
-                  className="kira-input"
-                  value={termForm.date}
-                  onChange={(event) => setTermForm((prev) => ({ ...prev, date: event.target.value }))}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Čas začiatku</span>
-                <input
-                  type="time"
-                  className="kira-input"
-                  value={termForm.time}
-                  onChange={(event) => setTermForm((prev) => ({ ...prev, time: event.target.value }))}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trvanie (h)</span>
-                <input
-                  type="number"
-                  min={0.5}
-                  step={0.5}
-                  className="kira-input"
-                  value={termForm.durationHours}
-                  onChange={(event) =>
-                    setTermForm((prev) => ({ ...prev, durationHours: Number(event.target.value) }))
-                  }
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Kapacita</span>
-                <input
-                  type="number"
-                  min={1}
-                  className="kira-input"
-                  value={termForm.capacity}
-                  onChange={(event) =>
-                    setTermForm((prev) => ({ ...prev, capacity: Number(event.target.value) }))
-                  }
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Stav</span>
-                <select
-                  className="kira-input"
-                  value={termForm.status}
-                  onChange={(event) =>
-                    setTermForm((prev) => ({
-                      ...prev,
-                      status: event.target.value as 'available' | 'full' | 'blocked'
-                    }))
-                  }
-                >
-                  <option value="available">Dostupný</option>
-                  <option value="full">Plný</option>
-                  <option value="blocked">Blokovaný</option>
-                </select>
-              </label>
-            </div>
-            <button
-              className="kira-btn-primary mt-4 px-4 py-2 text-sm"
-              disabled={termSubmitting}
-              onClick={handleCreateTerm}
-            >
-              {termSubmitting ? 'Spracúvam...' : 'Uložiť termín do kalendára'}
-            </button>
+          {loading ? (
+            <div className="kira-alert-info">Načítavam...</div>
+          ) : (
+            <>
+              <div className="grid gap-4 md:grid-cols-2">
+                {technologySummaries.map((summary) => (
+                  <article key={summary.technologyName} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
+                    {editingTechnologyName === summary.technologyName ? (
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <label className="space-y-1">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Meno</span>
+                          <input
+                            className="kira-input"
+                            value={editTechnologyForm.name}
+                            onChange={(event) =>
+                              setEditTechnologyForm((prev) => ({ ...prev, name: event.target.value }))
+                            }
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Kapacita</span>
+                          <input
+                            className="kira-input"
+                            type="number"
+                            min={1}
+                            value={editTechnologyForm.capacity}
+                            onChange={(event) =>
+                              setEditTechnologyForm((prev) => ({
+                                ...prev,
+                                capacity: Number(event.target.value)
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trvanie (h)</span>
+                          <input
+                            className="kira-input"
+                            type="number"
+                            min={0.5}
+                            step={0.5}
+                            value={editTechnologyForm.durationHours}
+                            onChange={(event) =>
+                              setEditTechnologyForm((prev) => ({
+                                ...prev,
+                                durationHours: Number(event.target.value)
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <h3 className="text-xl font-bold text-slate-950">{summary.technologyName}</h3>
+                    )}
+                    <div className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+                      <p>Sloty celkom: <strong>{summary.totalSlots}</strong></p>
+                      <p>Voľné sloty: <strong>{summary.availableSlots}</strong></p>
+                      <p>Plné sloty: <strong>{summary.fullSlots}</strong></p>
+                      <p>Blokované sloty: <strong>{summary.blockedSlots}</strong></p>
+                      <p>Kapacita: <strong>{summary.totalBooked} / {summary.totalCapacity}</strong></p>
+                      <p>Využitie: <strong>{summary.utilizationPercent}%</strong></p>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {editingTechnologyName === summary.technologyName ? (
+                        <>
+                          <button
+                            className="kira-btn-primary px-4 py-2 text-sm"
+                            disabled={technologySubmitting}
+                            onClick={() => handleUpdateTechnology(summary.technologyName)}
+                          >
+                            Uložiť
+                          </button>
+                          <button
+                            className="kira-btn-secondary px-4 py-2 text-sm"
+                            disabled={technologySubmitting}
+                            onClick={cancelEditTechnology}
+                          >
+                            Zrušiť
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            className="kira-btn-secondary px-4 py-2 text-sm"
+                            disabled={technologySubmitting}
+                            onClick={() => {
+                              const config = technologyConfigs.find((item) => item.name === summary.technologyName)
+                              if (config) {
+                                startEditTechnology(config)
+                              }
+                            }}
+                          >
+                            Upraviť
+                          </button>
+                          <button
+                            className="kira-btn-danger px-4 py-2 text-sm"
+                            disabled={technologySubmitting}
+                            onClick={() => handleDeleteTechnology(summary.technologyName)}
+                          >
+                            Odstrániť
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
+            Poznámka: V tomto tabu spravujete iba technológie. Termíny nájdete v samostatnom tabu Termíny.
           </div>
+        </div>
+      )}
+
+      {activeTab === 'terms' && (
+        <div className="kira-card space-y-6">
+          <h2 className="mb-6 text-3xl font-bold text-slate-950">Správa termínov</h2>
+          {termActionMessage && <div className="kira-alert-success">{termActionMessage}</div>}
+          {termActionError && <div className="kira-alert-error">{termActionError}</div>}
 
           {loading ? (
             <div className="kira-alert-info">Načítavam...</div>
           ) : (
             <>
-            <div className="grid gap-4 md:grid-cols-2">
-              {technologySummaries.map((summary) => (
-                <article key={summary.technologyName} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-                  {editingTechnologyName === summary.technologyName ? (
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <label className="space-y-1">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Meno</span>
-                        <input
-                          className="kira-input"
-                          value={editTechnologyForm.name}
-                          onChange={(event) =>
-                            setEditTechnologyForm((prev) => ({ ...prev, name: event.target.value }))
-                          }
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Kapacita</span>
-                        <input
-                          className="kira-input"
-                          type="number"
-                          min={1}
-                          value={editTechnologyForm.capacity}
-                          onChange={(event) =>
-                            setEditTechnologyForm((prev) => ({
-                              ...prev,
-                              capacity: Number(event.target.value)
-                            }))
-                          }
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trvanie (h)</span>
-                        <input
-                          className="kira-input"
-                          type="number"
-                          min={0.5}
-                          step={0.5}
-                          value={editTechnologyForm.durationHours}
-                          onChange={(event) =>
-                            setEditTechnologyForm((prev) => ({
-                              ...prev,
-                              durationHours: Number(event.target.value)
-                            }))
-                          }
-                        />
-                      </label>
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-xl font-bold text-slate-950">Kalendár termínov</h3>
+                    <div className="flex gap-2">
+                      <button onClick={handlePrevTermMonth} className="kira-btn-secondary px-3 py-1 text-sm">←</button>
+                      <button onClick={handleNextTermMonth} className="kira-btn-secondary px-3 py-1 text-sm">→</button>
                     </div>
-                  ) : (
-                    <h3 className="text-xl font-bold text-slate-950">{summary.technologyName}</h3>
-                  )}
-                  <div className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-                    <p>Sloty celkom: <strong>{summary.totalSlots}</strong></p>
-                    <p>Voľné sloty: <strong>{summary.availableSlots}</strong></p>
-                    <p>Plné sloty: <strong>{summary.fullSlots}</strong></p>
-                    <p>Blokované sloty: <strong>{summary.blockedSlots}</strong></p>
-                    <p>Kapacita: <strong>{summary.totalBooked} / {summary.totalCapacity}</strong></p>
-                    <p>Využitie: <strong>{summary.utilizationPercent}%</strong></p>
+                  </div>
+                  <p className="mb-3 text-sm font-semibold capitalize text-slate-700">{termMonthName}</p>
+
+                  <div className="mb-3 grid grid-cols-7 gap-2 text-center text-xs font-semibold text-slate-500">
+                    {['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'].map((day) => (
+                      <div key={day}>{day}</div>
+                    ))}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {editingTechnologyName === summary.technologyName ? (
-                      <>
+                  <div className="grid grid-cols-7 gap-2">
+                    {termCalendarDays.map((day, idx) => {
+                      const isSelected =
+                        day !== null &&
+                        selectedTermDate.getFullYear() === termCalendarMonth.getFullYear() &&
+                        selectedTermDate.getMonth() === termCalendarMonth.getMonth() &&
+                        selectedTermDate.getDate() === day
+                      const hasTerms = day !== null && (termSlotsByDay[day] || 0) > 0
+
+                      return (
                         <button
-                          className="kira-btn-primary px-4 py-2 text-sm"
-                          disabled={technologySubmitting}
-                          onClick={() => handleUpdateTechnology(summary.technologyName)}
+                          key={`${idx}-${day}`}
+                          onClick={() => handleTermDateClick(day)}
+                          className={`h-14 rounded-lg text-sm font-semibold transition ${
+                            day === null
+                              ? 'cursor-default bg-slate-50'
+                              : isSelected
+                                ? 'bg-blue-700 text-white'
+                                : hasTerms
+                                  ? 'border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          }`}
                         >
-                          Uložiť
+                          {day || ''}
+                          {day !== null && hasTerms && (
+                            <span className="block text-[10px] leading-tight">{termSlotsByDay[day]}x</span>
+                          )}
                         </button>
-                        <button
-                          className="kira-btn-secondary px-4 py-2 text-sm"
-                          disabled={technologySubmitting}
-                          onClick={cancelEditTechnology}
-                        >
-                          Zrušiť
-                        </button>
-                      </>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
+                  <h3 className="text-xl font-bold text-slate-950">Termíny pre vybraný deň</h3>
+                  <p className="mt-1 text-sm text-slate-600">{selectedTermDate.toLocaleDateString('sk-SK')}</p>
+
+                  <div className="mt-4 space-y-3">
+                    {slotsForSelectedTermDate.length === 0 ? (
+                      <p className="text-sm text-slate-600">V tento deň nie sú žiadne termíny.</p>
                     ) : (
-                      <>
-                        <button
-                          className="kira-btn-secondary px-4 py-2 text-sm"
-                          disabled={technologySubmitting}
-                          onClick={() => {
-                            const config = technologyConfigs.find(
-                              (item) => item.name === summary.technologyName
-                            )
-                            if (config) {
-                              startEditTechnology(config)
-                            }
-                          }}
-                        >
-                          Upraviť
-                        </button>
-                        <button
-                          className="kira-btn-danger px-4 py-2 text-sm"
-                          disabled={technologySubmitting}
-                          onClick={() => handleDeleteTechnology(summary.technologyName)}
-                        >
-                          Odstrániť
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-            <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
-              <h3 className="text-xl font-bold text-slate-950">Aktuálne termíny</h3>
-              <div className="mt-4 space-y-3">
-                {sortedSlots.length === 0 ? (
-                  <p className="text-sm text-slate-600">Zatiaľ nie sú vytvorené žiadne termíny.</p>
-                ) : (
-                  sortedSlots.slice(0, 40).map((slot) => {
-                    const durationHours = Number(
-                      ((new Date(slot.endTime).getTime() - new Date(slot.startTime).getTime()) / (60 * 60 * 1000)).toFixed(2)
-                    )
+                      slotsForSelectedTermDate.map((slot) => {
+                        const durationHours = Number(
+                          ((new Date(slot.endTime).getTime() - new Date(slot.startTime).getTime()) / (60 * 60 * 1000)).toFixed(2)
+                        )
 
-                    return (
-                      <div key={slot.id} className="rounded-xl border border-slate-200 p-4">
-                        {editingSlotId === slot.id ? (
-                          <div className="grid gap-3 lg:grid-cols-6">
+                        return (
+                          <div key={slot.id} className="rounded-xl border border-slate-200 p-4">
+                            {editingSlotId === slot.id ? (
+                              <div className="grid gap-3">
+                                <select
+                                  className="kira-input"
+                                  value={editTermForm.technology}
+                                  onChange={(event) =>
+                                    setEditTermForm((prev) => ({ ...prev, technology: event.target.value }))
+                                  }
+                                >
+                                  {technologyConfigs.map((config) => (
+                                    <option key={config.name} value={config.name}>{config.name}</option>
+                                  ))}
+                                </select>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <input
+                                    type="date"
+                                    className="kira-input"
+                                    value={editTermForm.date}
+                                    onChange={(event) =>
+                                      setEditTermForm((prev) => ({ ...prev, date: event.target.value }))
+                                    }
+                                  />
+                                  <input
+                                    type="time"
+                                    className="kira-input"
+                                    value={editTermForm.time}
+                                    onChange={(event) =>
+                                      setEditTermForm((prev) => ({ ...prev, time: event.target.value }))
+                                    }
+                                  />
+                                </div>
+                                <div className="grid gap-3 sm:grid-cols-3">
+                                  <input
+                                    type="number"
+                                    min={0.5}
+                                    step={0.5}
+                                    className="kira-input"
+                                    value={editTermForm.durationHours}
+                                    onChange={(event) =>
+                                      setEditTermForm((prev) => ({
+                                        ...prev,
+                                        durationHours: Number(event.target.value)
+                                      }))
+                                    }
+                                  />
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    className="kira-input"
+                                    value={editTermForm.capacity}
+                                    onChange={(event) =>
+                                      setEditTermForm((prev) => ({
+                                        ...prev,
+                                        capacity: Number(event.target.value)
+                                      }))
+                                    }
+                                  />
+                                  <select
+                                    className="kira-input"
+                                    value={editTermForm.status}
+                                    onChange={(event) =>
+                                      setEditTermForm((prev) => ({
+                                        ...prev,
+                                        status: event.target.value as 'available' | 'full' | 'blocked'
+                                      }))
+                                    }
+                                  >
+                                    <option value="available">Dostupný</option>
+                                    <option value="full">Plný</option>
+                                    <option value="blocked">Blokovaný</option>
+                                  </select>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    className="kira-btn-primary px-4 py-2 text-sm"
+                                    disabled={termSubmitting}
+                                    onClick={() => handleUpdateTerm(slot.id)}
+                                  >
+                                    Uložiť zmenu termínu
+                                  </button>
+                                  <button
+                                    className="kira-btn-secondary px-4 py-2 text-sm"
+                                    disabled={termSubmitting}
+                                    onClick={cancelEditTerm}
+                                  >
+                                    Zrušiť
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col gap-3">
+                                <div>
+                                  <p className="font-semibold text-slate-900">{slot.technology}</p>
+                                  <p className="text-sm text-slate-600">
+                                    {formatDateTime(slot.startTime)} - {formatDateTime(slot.endTime)}
+                                  </p>
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                    <span>Trvanie: {durationHours} h</span>
+                                    <span>|</span>
+                                    <span>Kapacita: {slot.bookedCount}/{slot.capacity}</span>
+                                    <span>|</span>
+                                    <span className={`rounded-full px-2 py-0.5 font-semibold ${getStatusClasses(slot.status)}`}>
+                                      {getStatusLabel(slot.status)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex gap-2">
+                                  <button
+                                    className="kira-btn-secondary px-4 py-2 text-sm"
+                                    disabled={termSubmitting}
+                                    onClick={() => startEditTerm(slot)}
+                                  >
+                                    Upraviť termín
+                                  </button>
+                                  <button
+                                    className="kira-btn-danger px-4 py-2 text-sm"
+                                    disabled={termSubmitting}
+                                    onClick={() => handleDeleteTerm(slot)}
+                                  >
+                                    Odstrániť termín
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })
+                    )}
+
+                    <div className="mt-6 flex justify-center">
+                      <button
+                        type="button"
+                        className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-700 text-3xl font-semibold text-white shadow-lg shadow-blue-700/25 transition hover:bg-blue-800"
+                        onClick={openCreateTermModal}
+                        title="Pridať nový termín"
+                        aria-label="Pridať nový termín"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    {isTermModalOpen && (
+                      <div className="mt-6 rounded-[1.25rem] border border-blue-100 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-xl font-bold text-slate-950">Nový termín</h4>
+                            <p className="mt-1 text-sm text-slate-600">Vyplňte údaje pre termín. Polia označené hviezdičkou sú povinné.</p>
+                          </div>
+                          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Nový záznam</span>
+                        </div>
+
+                        <div className="mt-5 grid gap-4">
+                          <label className="space-y-1">
+                            <span className="text-sm font-semibold text-slate-700">Technológia *</span>
                             <select
-                              className="kira-input lg:col-span-2"
-                              value={editTermForm.technology}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({ ...prev, technology: event.target.value }))
-                              }
+                              className="kira-input"
+                              value={termForm.technology}
+                              onChange={(event) => handleTermTechnologyChange(event.target.value)}
                             >
+                              <option value="">&lt;prázdne&gt;</option>
                               {technologyConfigs.map((config) => (
                                 <option key={config.name} value={config.name}>{config.name}</option>
                               ))}
                             </select>
-                            <input
-                              type="date"
-                              className="kira-input"
-                              value={editTermForm.date}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({ ...prev, date: event.target.value }))
-                              }
-                            />
-                            <input
-                              type="time"
-                              className="kira-input"
-                              value={editTermForm.time}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({ ...prev, time: event.target.value }))
-                              }
-                            />
-                            <input
-                              type="number"
-                              min={0.5}
-                              step={0.5}
-                              className="kira-input"
-                              value={editTermForm.durationHours}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({
-                                  ...prev,
-                                  durationHours: Number(event.target.value)
-                                }))
-                              }
-                            />
-                            <input
-                              type="number"
-                              min={1}
-                              className="kira-input"
-                              value={editTermForm.capacity}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({
-                                  ...prev,
-                                  capacity: Number(event.target.value)
-                                }))
-                              }
-                            />
-                            <select
-                              className="kira-input"
-                              value={editTermForm.status}
-                              onChange={(event) =>
-                                setEditTermForm((prev) => ({
-                                  ...prev,
-                                  status: event.target.value as 'available' | 'full' | 'blocked'
-                                }))
-                              }
-                            >
-                              <option value="available">Dostupný</option>
-                              <option value="full">Plný</option>
-                              <option value="blocked">Blokovaný</option>
-                            </select>
-                            <div className="flex flex-wrap gap-2 lg:col-span-6">
-                              <button
-                                className="kira-btn-primary px-4 py-2 text-sm"
-                                disabled={termSubmitting}
-                                onClick={() => handleUpdateTerm(slot.id)}
-                              >
-                                Uložiť zmenu termínu
-                              </button>
-                              <button
-                                className="kira-btn-secondary px-4 py-2 text-sm"
-                                disabled={termSubmitting}
-                                onClick={cancelEditTerm}
-                              >
-                                Zrušiť
-                              </button>
-                            </div>
+                          </label>
+
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <label className="space-y-1">
+                              <span className="text-sm font-semibold text-slate-700">Dátum *</span>
+                              <input
+                                type="date"
+                                className="kira-input"
+                                min={getMinCreateTermDate()}
+                                value={termForm.date}
+                                onChange={(event) => setTermForm((prev) => ({ ...prev, date: event.target.value }))}
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-sm font-semibold text-slate-700">Čas začiatku *</span>
+                              <input
+                                type="time"
+                                className="kira-input"
+                                value={termForm.time}
+                                onChange={(event) => setTermForm((prev) => ({ ...prev, time: event.target.value }))}
+                              />
+                            </label>
                           </div>
-                        ) : (
-                          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                            <div>
-                              <p className="font-semibold text-slate-900">{slot.technology}</p>
-                              <p className="text-sm text-slate-600">
-                                {formatDateTime(slot.startTime)} - {formatDateTime(slot.endTime)}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                Trvanie: {durationHours} h | Kapacita: {slot.bookedCount}/{slot.capacity} | Stav: {slot.status}
-                              </p>
-                            </div>
-                            <div className="flex gap-2">
-                              <button
-                                className="kira-btn-secondary px-4 py-2 text-sm"
-                                disabled={termSubmitting}
-                                onClick={() => startEditTerm(slot)}
+
+                          <div className="grid gap-4 sm:grid-cols-3">
+                            <label className="space-y-1">
+                              <span className="text-sm font-semibold text-slate-700">Trvanie (h) *</span>
+                              <input
+                                type="number"
+                                min={0.5}
+                                step={0.5}
+                                className="kira-input"
+                                placeholder="napr. 2"
+                                value={termForm.durationHours}
+                                onChange={(event) =>
+                                  setTermForm((prev) => ({ ...prev, durationHours: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-sm font-semibold text-slate-700">Kapacita *</span>
+                              <input
+                                type="number"
+                                min={1}
+                                className="kira-input"
+                                placeholder="napr. 16"
+                                value={termForm.capacity}
+                                onChange={(event) =>
+                                  setTermForm((prev) => ({ ...prev, capacity: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-sm font-semibold text-slate-700">Stav *</span>
+                              <select
+                                className="kira-input"
+                                value={termForm.status}
+                                onChange={(event) =>
+                                  setTermForm((prev) => ({
+                                    ...prev,
+                                    status: event.target.value as '' | 'available' | 'full' | 'blocked'
+                                  }))
+                                }
                               >
-                                Upraviť termín
-                              </button>
-                              <button
-                                className="kira-btn-danger px-4 py-2 text-sm"
-                                disabled={termSubmitting}
-                                onClick={() => handleDeleteTerm(slot)}
-                              >
-                                Odstrániť termín
-                              </button>
-                            </div>
+                                <option value="">&lt;prázdne&gt;</option>
+                                <option value="available">Dostupný</option>
+                                <option value="full">Plný</option>
+                                <option value="blocked">Blokovaný</option>
+                              </select>
+                            </label>
                           </div>
-                        )}
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            className="kira-btn-primary px-4 py-2 text-sm"
+                            disabled={termSubmitting}
+                            onClick={handleCreateTerm}
+                          >
+                            {termSubmitting ? 'Spracúvam...' : 'Uložiť nový termín'}
+                          </button>
+                          <button
+                            className="kira-btn-secondary px-4 py-2 text-sm"
+                            onClick={() => setIsTermModalOpen(false)}
+                            disabled={termSubmitting}
+                          >
+                            Zrušiť
+                          </button>
+                        </div>
                       </div>
-                    )
-                  })
-                )}
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
             </>
           )}
+
           <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-            Poznámka: Pri zmene konfigurácie technológií sa demo kalendár vygeneruje znova a existujúce demo rezervácie sa resetujú. Termíny však môžete následne ručne spravovať v sekcii vyššie.
+            Poznámka: Tu spravujete iba termíny. Technológie a ich parametre upravíte v tabu Technológie.
           </div>
         </div>
       )}
@@ -1085,6 +1377,54 @@ export default function AdminPage() {
           )}
           <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
             Poznámka: Reporty sú počítané z aktuálnych demo dát bez historickej archivácie.
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'logs' && (
+        <div className="kira-card space-y-6">
+          <h2 className="mb-6 text-3xl font-bold text-slate-950">Audit log zmien</h2>
+          {loading ? (
+            <div className="kira-alert-info">Načítavam...</div>
+          ) : auditLogs.length === 0 ? (
+            <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-slate-50 p-6 text-slate-600">
+              Zatiaľ nie sú zaznamenané žiadne admin zmeny.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-[1.5rem] border border-slate-200">
+              <table className="min-w-full divide-y divide-slate-200 text-sm">
+                <thead className="bg-slate-50 text-left text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Čas</th>
+                    <th className="px-4 py-3 font-semibold">Admin</th>
+                    <th className="px-4 py-3 font-semibold">Akcia</th>
+                    <th className="px-4 py-3 font-semibold">Kde</th>
+                    <th className="px-4 py-3 font-semibold">Entita</th>
+                    <th className="px-4 py-3 font-semibold">Popis</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
+                  {auditLogs.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {new Date(entry.timestamp).toLocaleString('sk-SK')}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{entry.actor?.email || 'Neznámy admin'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-slate-900">{entry.action}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">{entry.location}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {entry.entityType}
+                        {entry.entityId ? ` (${entry.entityId})` : ''}
+                      </td>
+                      <td className="px-4 py-3">{entry.summary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
+            Log ukazuje kto vykonal zmenu, čo zmenil a v ktorom API route sa zmena vykonala.
           </div>
         </div>
       )}

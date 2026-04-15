@@ -56,6 +56,23 @@ interface AuthenticatedUser {
   role?: string
 }
 
+export interface AdminAuditLogEntry {
+  id: string
+  timestamp: string
+  actor: {
+    id?: string
+    email?: string
+    role?: string
+  }
+  action: string
+  location: string
+  entityType: string
+  entityId?: string
+  summary: string
+  oldValues?: Record<string, unknown>
+  newValues?: Record<string, unknown>
+}
+
 export interface DemoReservation {
   id: string
   slotId: string
@@ -262,6 +279,27 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
 // Large demo calendar: multiple slots per day for approximately 4 months.
 const MOCK_SLOTS: CalendarSlot[] = generateMockSlots(120)
 const DEMO_RESERVATIONS: DemoReservation[] = []
+const ADMIN_AUDIT_LOGS: AdminAuditLogEntry[] = []
+
+export const appendAdminAuditLog = (
+  input: Omit<AdminAuditLogEntry, 'id' | 'timestamp'>
+): AdminAuditLogEntry => {
+  const entry: AdminAuditLogEntry = {
+    id: `audit-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    timestamp: new Date().toISOString(),
+    ...input
+  }
+
+  ADMIN_AUDIT_LOGS.unshift(entry)
+
+  if (ADMIN_AUDIT_LOGS.length > 500) {
+    ADMIN_AUDIT_LOGS.length = 500
+  }
+
+  return entry
+}
+
+export const getAdminAuditLogs = (): AdminAuditLogEntry[] => [...ADMIN_AUDIT_LOGS]
 
 const regenerateCalendarSlots = (): void => {
   const regeneratedSlots = generateMockSlots(120)
@@ -545,7 +583,8 @@ router.get('/technology-configs', (_req: Request, res: Response) => {
 })
 
 router.post('/technology-configs', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -562,18 +601,31 @@ router.post('/technology-configs', (req: Request, res: Response) => {
   }
 
   TECHNOLOGY_CONFIGS = [...TECHNOLOGY_CONFIGS, validation.data]
-  const resetInfo = resetDemoReservationData()
+
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'technology.create',
+    location: 'POST /api/calendar/technology-configs',
+    entityType: 'technology',
+    entityId: validation.data.name,
+    summary: `Vytvorena technologia ${validation.data.name}`,
+    newValues: {
+      name: validation.data.name,
+      capacity: validation.data.capacity,
+      durationHours: validation.data.durationHours
+    }
+  })
 
   return res.status(201).json({
     success: true,
-    message: 'Technologia bola pridana. Kalendár bol regenerovaný.',
-    clearedReservations: resetInfo.clearedReservations,
+    message: 'Technologia bola pridana. Termin si admin nastavi manualne v tabu Terminy.',
     data: validation.data
   })
 })
 
 router.put('/technology-configs/:name', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -599,22 +651,60 @@ router.put('/technology-configs/:name', (req: Request, res: Response) => {
     return res.status(409).json({ success: false, message: 'Technologia s tymto nazvom uz existuje.' })
   }
 
+  const oldConfig = { ...TECHNOLOGY_CONFIGS[existingIndex] }
   const updatedConfigs = [...TECHNOLOGY_CONFIGS]
   updatedConfigs[existingIndex] = validation.data
   TECHNOLOGY_CONFIGS = updatedConfigs
 
-  const resetInfo = resetDemoReservationData()
+  if (currentName.toLowerCase() !== validation.data.name.toLowerCase()) {
+    MOCK_SLOTS.forEach((slot) => {
+      if (slot.technology.toLowerCase() === currentName.toLowerCase()) {
+        slot.technology = validation.data!.name
+      }
+    })
+
+    DEMO_RESERVATIONS.forEach((reservation) => {
+      if (reservation.technology.toLowerCase() === currentName.toLowerCase()) {
+        reservation.technology = validation.data!.name
+      }
+
+      reservation.selectedTechnologies = reservation.selectedTechnologies.map((technologyName) =>
+        technologyName.toLowerCase() === currentName.toLowerCase()
+          ? validation.data!.name
+          : technologyName
+      )
+    })
+  }
+
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'technology.update',
+    location: `PUT /api/calendar/technology-configs/${encodeURIComponent(currentName)}`,
+    entityType: 'technology',
+    entityId: validation.data.name,
+    summary: `Upravena technologia ${currentName}`,
+    oldValues: {
+      name: oldConfig.name,
+      capacity: oldConfig.capacity,
+      durationHours: oldConfig.durationHours
+    },
+    newValues: {
+      name: validation.data.name,
+      capacity: validation.data.capacity,
+      durationHours: validation.data.durationHours
+    }
+  })
 
   return res.json({
     success: true,
-    message: 'Technologia bola upravena. Kalendár bol regenerovaný.',
-    clearedReservations: resetInfo.clearedReservations,
+    message: 'Technologia bola upravena. Existujuce terminy zostali zachovane.',
     data: validation.data
   })
 })
 
 router.delete('/technology-configs/:name', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -634,18 +724,48 @@ router.delete('/technology-configs/:name', (req: Request, res: Response) => {
     return res.status(404).json({ success: false, message: 'Technologia nebola najdena.' })
   }
 
+  const hasTechnologySlots = MOCK_SLOTS.some(
+    (slot) => slot.technology.toLowerCase() === targetName.toLowerCase()
+  )
+  if (hasTechnologySlots) {
+    return res.status(400).json({
+      success: false,
+      message: 'Technologia ma existujuce terminy v kalendari. Najskor ich odstran v tabu Terminy.'
+    })
+  }
+
+  const hasTechnologyReservations = DEMO_RESERVATIONS.some((reservation) =>
+    reservation.selectedTechnologies.some(
+      (technologyName) => technologyName.toLowerCase() === targetName.toLowerCase()
+    )
+  )
+  if (hasTechnologyReservations) {
+    return res.status(400).json({
+      success: false,
+      message: 'Technologia je pouzita v rezervaciach. Najskor vycisti rezervacie.'
+    })
+  }
+
   TECHNOLOGY_CONFIGS = nextConfigs
-  const resetInfo = resetDemoReservationData()
+
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'technology.delete',
+    location: `DELETE /api/calendar/technology-configs/${encodeURIComponent(targetName)}`,
+    entityType: 'technology',
+    entityId: targetName,
+    summary: `Odstranena technologia ${targetName}`
+  })
 
   return res.json({
     success: true,
-    message: 'Technologia bola odstranena. Kalendár bol regenerovaný.',
-    clearedReservations: resetInfo.clearedReservations
+    message: 'Technologia bola odstranena.'
   })
 })
 
 router.post('/admin-slots', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -685,6 +805,22 @@ router.post('/admin-slots', (req: Request, res: Response) => {
 
   MOCK_SLOTS.push(newSlot)
 
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'slot.create',
+    location: 'POST /api/calendar/admin-slots',
+    entityType: 'slot',
+    entityId: newSlot.id,
+    summary: `Vytvoreny termin ${newSlot.technology}`,
+    newValues: {
+      technology: newSlot.technology,
+      startTime: newSlot.startTime,
+      endTime: newSlot.endTime,
+      capacity: newSlot.capacity,
+      status: newSlot.status
+    }
+  })
+
   return res.status(201).json({
     success: true,
     message: 'Termin bol ulozeny do kalendara.',
@@ -696,7 +832,8 @@ router.post('/admin-slots', (req: Request, res: Response) => {
 })
 
 router.put('/admin-slots/:id', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -724,12 +861,37 @@ router.put('/admin-slots/:id', (req: Request, res: Response) => {
     })
   }
 
+  const oldSlot = {
+    technology: slot.technology,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    capacity: slot.capacity,
+    status: slot.status
+  }
+
   slot.technology = validation.data.technology
   slot.startTime = validation.data.startTime
   slot.endTime = validation.data.endTime
   slot.capacity = validation.data.capacity
   slot.status = validation.data.status
   slot.status = getSlotStatus(slot)
+
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'slot.update',
+    location: `PUT /api/calendar/admin-slots/${slot.id}`,
+    entityType: 'slot',
+    entityId: slot.id,
+    summary: `Upraveny termin ${slot.technology}`,
+    oldValues: oldSlot,
+    newValues: {
+      technology: slot.technology,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      capacity: slot.capacity,
+      status: slot.status
+    }
+  })
 
   return res.json({
     success: true,
@@ -742,7 +904,8 @@ router.put('/admin-slots/:id', (req: Request, res: Response) => {
 })
 
 router.delete('/admin-slots/:id', (req: Request, res: Response) => {
-  if (!ensureAdmin(req)) {
+  const adminUser = ensureAdmin(req)
+  if (!adminUser) {
     return res.status(403).json({ success: false, message: 'Admin access required' })
   }
 
@@ -759,7 +922,26 @@ router.delete('/admin-slots/:id', (req: Request, res: Response) => {
     })
   }
 
+  const deletedSlot = {
+    id: slot.id,
+    technology: slot.technology,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    capacity: slot.capacity,
+    status: slot.status
+  }
+
   MOCK_SLOTS.splice(slotIndex, 1)
+
+  appendAdminAuditLog({
+    actor: adminUser,
+    action: 'slot.delete',
+    location: `DELETE /api/calendar/admin-slots/${deletedSlot.id}`,
+    entityType: 'slot',
+    entityId: deletedSlot.id,
+    summary: `Odstraneny termin ${deletedSlot.technology}`,
+    oldValues: deletedSlot
+  })
 
   return res.json({
     success: true,

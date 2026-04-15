@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
+import { useAuthStore } from '@store/authStore'
 
 export default function HomePage() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const technologies = ['Robotika', 'VR/AR', 'IoT Sensory', '3D Printing', 'Pneumatika', 'Programovanie']
 
   const steps = [
@@ -102,21 +104,23 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="kira-panel px-8 py-10 text-center sm:px-12">
-        <p className="kira-eyebrow">Začnite teraz</p>
-        <h2 className="mt-3 text-3xl font-bold text-slate-950">Pripravení rezervovať ďalší workshop?</h2>
-        <p className="mx-auto mt-4 max-w-2xl text-slate-600">
-          Objavte dostupné STEM technológie a rezervujte termín, ktorý vyhovuje vašej škole.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link to="/register" className="kira-btn-primary">
-            Začať rezervovať
-          </Link>
-          <Link to="/login" className="kira-btn-secondary">
-            Prihlásiť sa
-          </Link>
-        </div>
-      </section>
+      {!isAuthenticated && (
+        <section className="kira-panel px-8 py-10 text-center sm:px-12">
+          <p className="kira-eyebrow">Začnite teraz</p>
+          <h2 className="mt-3 text-3xl font-bold text-slate-950">Pripravení rezervovať ďalší workshop?</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-slate-600">
+            Objavte dostupné STEM technológie a rezervujte termín, ktorý vyhovuje vašej škole.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link to="/register" className="kira-btn-primary">
+              Začať rezervovať
+            </Link>
+            <Link to="/login" className="kira-btn-secondary">
+              Prihlásiť sa
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

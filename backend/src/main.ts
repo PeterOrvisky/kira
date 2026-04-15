@@ -6,6 +6,8 @@ import morgan from 'morgan'
 import compression from 'compression'
 import jwt from 'jsonwebtoken'
 import calendarRoutes, {
+  appendAdminAuditLog,
+  getAdminAuditLogs,
   getAllDemoReservations,
   getDemoReservationsForUser,
   resetDemoReservationData,
@@ -169,6 +171,19 @@ app.post('/api/reservations/:id/approve', (req: Request, res: Response) => {
     })
   }
 
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.approve',
+    location: `POST /api/reservations/${reservationId}/approve`,
+    entityType: 'reservation',
+    entityId: reservationId,
+    summary: `Schvalena rezervacia ${reservationId}`,
+    newValues: {
+      status: updated.status,
+      approvalNotes: updated.approvalNotes || null
+    }
+  })
+
   return res.json({
     success: true,
     message: 'Reservation approved',
@@ -203,6 +218,19 @@ app.post('/api/reservations/:id/reject', (req: Request, res: Response) => {
     })
   }
 
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.reject',
+    location: `POST /api/reservations/${reservationId}/reject`,
+    entityType: 'reservation',
+    entityId: reservationId,
+    summary: `Zamietnuta rezervacia ${reservationId}`,
+    newValues: {
+      status: updated.status,
+      rejectionReason: updated.rejectionReason || null
+    }
+  })
+
   return res.json({
     success: true,
     message: 'Reservation rejected',
@@ -223,6 +251,17 @@ app.post('/api/reservations/reset', (req: Request, res: Response) => {
 
   const result = resetDemoReservationData()
 
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.reset',
+    location: 'POST /api/reservations/reset',
+    entityType: 'reservation',
+    summary: 'Vymazane demo rezervacie',
+    newValues: {
+      clearedReservations: result.clearedReservations
+    }
+  })
+
   return res.json({
     success: true,
     message: 'All demo reservations were reset',
@@ -239,6 +278,26 @@ app.use('/api/technologies', (_req: Request, res: Response) => {
 })
 
 app.use('/api/calendar', calendarRoutes)
+
+app.get('/api/admin/audit-logs', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const logs = getAdminAuditLogs()
+
+  return res.json({
+    success: true,
+    data: logs,
+    total: logs.length
+  })
+})
 
 app.use('/api/users', (_req: Request, res: Response) => {
   res.json({ message: 'Users routes coming soon' })
