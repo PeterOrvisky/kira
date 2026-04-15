@@ -456,6 +456,16 @@ const validateAdminSlotPayload = (
     return { error: 'Neplatny datum a cas zaciatku.' }
   }
 
+  if (mode === 'create') {
+    const minCreateDate = new Date()
+    minCreateDate.setHours(0, 0, 0, 0)
+    minCreateDate.setDate(minCreateDate.getDate() + 1)
+
+    if (parsedStart < minCreateDate) {
+      return { error: 'Novy termin je mozne vytvorit najskor od zajtra.' }
+    }
+  }
+
   let parsedEnd: Date | null = null
   if (payload.endTime) {
     parsedEnd = new Date(payload.endTime)

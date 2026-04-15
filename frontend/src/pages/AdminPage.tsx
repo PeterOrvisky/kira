@@ -52,6 +52,23 @@ interface AdminAuditLogItem {
 
 export default function AdminPage() {
   const user = useAuthStore(state => state.user)
+  const getTomorrowDate = (): Date => {
+    const date = new Date()
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() + 1)
+    return date
+  }
+
+  const normalizeDate = (date: Date): Date => {
+    const normalized = new Date(date)
+    normalized.setHours(0, 0, 0, 0)
+    return normalized
+  }
+
+  const isDateBeforeTomorrow = (date: Date): boolean => {
+    return normalizeDate(date).getTime() < getTomorrowDate().getTime()
+  }
+
   const [activeTab, setActiveTab] = useState('reservations')
   const [reservations, setReservations] = useState<ReservationItem[]>([])
   const [slots, setSlots] = useState<CalendarSlot[]>([])
@@ -76,7 +93,7 @@ export default function AdminPage() {
   const [editingSlotId, setEditingSlotId] = useState<string | null>(null)
   const [isTermModalOpen, setIsTermModalOpen] = useState(false)
   const [termCalendarMonth, setTermCalendarMonth] = useState(new Date())
-  const [selectedTermDate, setSelectedTermDate] = useState(new Date())
+  const [selectedTermDate, setSelectedTermDate] = useState(() => getTomorrowDate())
   const [technologyForm, setTechnologyForm] = useState<TechnologyConfigItem>({
     name: '',
     capacity: 12,
@@ -557,6 +574,11 @@ export default function AdminPage() {
   }
 
   const openCreateTermModal = () => {
+    if (isDateBeforeTomorrow(selectedTermDate)) {
+      setTermActionError('Termín je možné pridať iba od zajtrajšieho dňa.')
+      return
+    }
+
     const minCreateTermDate = getMinCreateTermDate()
     const selectedDate = toInputDate(selectedTermDate.toISOString())
     const prefillingDate = selectedDate >= minCreateTermDate ? selectedDate : minCreateTermDate
@@ -736,7 +758,12 @@ export default function AdminPage() {
       return
     }
 
-    setSelectedTermDate(new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth(), day))
+    const clickedDate = new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth(), day)
+    if (isDateBeforeTomorrow(clickedDate)) {
+      return
+    }
+
+    setSelectedTermDate(clickedDate)
   }
 
   return (
@@ -1026,6 +1053,10 @@ export default function AdminPage() {
 
                   <div className="grid grid-cols-7 gap-2">
                     {termCalendarDays.map((day, idx) => {
+                      const dayDate = day === null
+                        ? null
+                        : new Date(termCalendarMonth.getFullYear(), termCalendarMonth.getMonth(), day)
+                      const isDisabledDay = dayDate !== null && isDateBeforeTomorrow(dayDate)
                       const isSelected =
                         day !== null &&
                         selectedTermDate.getFullYear() === termCalendarMonth.getFullYear() &&
@@ -1037,9 +1068,12 @@ export default function AdminPage() {
                         <button
                           key={`${idx}-${day}`}
                           onClick={() => handleTermDateClick(day)}
+                          disabled={day === null || isDisabledDay}
                           className={`h-14 rounded-lg text-sm font-semibold transition ${
                             day === null
                               ? 'cursor-default bg-slate-50'
+                              : isDisabledDay
+                                ? 'cursor-not-allowed bg-slate-100 text-slate-400'
                               : isSelected
                                 ? 'bg-blue-700 text-white'
                                 : hasTerms
@@ -1204,8 +1238,13 @@ export default function AdminPage() {
                     <div className="mt-6 flex justify-center">
                       <button
                         type="button"
-                        className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-700 text-3xl font-semibold text-white shadow-lg shadow-blue-700/25 transition hover:bg-blue-800"
+                        className={`inline-flex h-12 w-12 items-center justify-center rounded-full text-3xl font-semibold text-white shadow-lg transition ${
+                          isDateBeforeTomorrow(selectedTermDate)
+                            ? 'cursor-not-allowed bg-slate-300 shadow-none'
+                            : 'bg-blue-700 shadow-blue-700/25 hover:bg-blue-800'
+                        }`}
                         onClick={openCreateTermModal}
+                        disabled={isDateBeforeTomorrow(selectedTermDate)}
                         title="Pridať nový termín"
                         aria-label="Pridať nový termín"
                       >

@@ -135,6 +135,17 @@ export default function ProfilePage() {
 
                 {expandedReservationId === res.id && (
                   <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    {res.status === 'approved' && (
+                      <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                        <p>
+                          <strong>Referenčné ID rezervácie:</strong> {res.reservationCode || res.id}
+                        </p>
+                        <p className="mt-1 text-emerald-800">
+                          Pri komunikácii s adminom uveďte toto ID pre rýchle dohľadanie rezervácie.
+                        </p>
+                      </div>
+                    )}
+
                     <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
                       <p><strong>Začiatok:</strong> {formatDateTime(res.startTime)}</p>
                       <p><strong>Koniec:</strong> {formatDateTime(res.endTime)}</p>
