@@ -1086,17 +1086,10 @@ router.post('/:id/book', (req: Request, res: Response) => {
       })
     }
 
-    const availableSpaces = slot.capacity - slot.bookedCount
-    if (numberOfParticipants > availableSpaces) {
-      return res.status(400).json({
-        success: false,
-        message: `Nedostatok volnych miest. Zostava ${availableSpaces} miest.`
-      })
-    }
-
     const relatedSlots = MOCK_SLOTS.filter((item) => item.startTime === slot.startTime)
 
     const requiredSlots: CalendarSlot[] = []
+    let minimumAvailableSpaces = Number.MAX_SAFE_INTEGER
     for (const technologyName of selectedTechnologies) {
       const requiredSlot = relatedSlots.find((item) => item.technology === technologyName)
 
@@ -1117,17 +1110,28 @@ router.post('/:id/book', (req: Request, res: Response) => {
       }
 
       const technologyAvailableSpaces = requiredSlot.capacity - requiredSlot.bookedCount
-      if (numberOfParticipants > technologyAvailableSpaces) {
+      if (technologyAvailableSpaces <= 0) {
         return res.status(400).json({
           success: false,
-          message: `Technologia ${technologyName} nema dostatok miest. Zostava ${technologyAvailableSpaces} miest.`
+          message: `Technologia ${technologyName} nema volne miesta v tomto termine.`
         })
       }
+
+      minimumAvailableSpaces = Math.min(minimumAvailableSpaces, technologyAvailableSpaces)
 
       requiredSlots.push(requiredSlot)
     }
 
     const warnings: string[] = []
+    let effectiveParticipants = numberOfParticipants
+
+    if (numberOfParticipants > minimumAvailableSpaces) {
+      effectiveParticipants = minimumAvailableSpaces
+      warnings.push(
+        `Pozadovany pocet ${numberOfParticipants} bol upraveny na ${effectiveParticipants} podla volnej kapacity v termine.`
+      )
+    }
+
     if (reservationDays === BOOKING_RULES.minDays) {
       warnings.push(ONE_DAY_EXCEPTION_NOTE)
     }
@@ -1144,7 +1148,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
 
     // Apply booking on all selected technologies for the same time window.
     for (const requiredSlot of requiredSlots) {
-      requiredSlot.bookedCount += numberOfParticipants
+      requiredSlot.bookedCount += effectiveParticipants
       requiredSlot.status = getSlotStatus(requiredSlot)
     }
 
@@ -1158,7 +1162,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
       linkedSlotIds: requiredSlots.map((requiredSlot) => requiredSlot.id),
       startTime: slot.startTime,
       endTime: slot.endTime,
-      numberOfParticipants,
+      numberOfParticipants: effectiveParticipants,
       reservationDays,
       eventType,
       requestedArrivalTime,
