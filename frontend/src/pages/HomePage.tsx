@@ -1,9 +1,31 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@store/authStore'
+import apiClient from '@services/api'
 
 export default function HomePage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const technologies = ['Robotika', 'VR/AR', 'IoT Sensory', '3D Printing', 'Pneumatika', 'Programovanie']
+  const fallbackTechnologies = ['Robotika', 'VR/AR', 'IoT Sensory', '3D Printing', 'Pneumatika', 'Programovanie']
+  const [technologies, setTechnologies] = useState<string[]>(fallbackTechnologies)
+
+  useEffect(() => {
+    const fetchTechnologies = async () => {
+      try {
+        const response = await apiClient.get('/api/calendar/technologies')
+        const fetched = Array.isArray(response.data?.data)
+          ? response.data.data.filter((item: unknown): item is string => typeof item === 'string')
+          : []
+
+        if (fetched.length > 0) {
+          setTechnologies(fetched)
+        }
+      } catch {
+        // Keep fallback technologies for demo mode if API is unavailable.
+      }
+    }
+
+    fetchTechnologies()
+  }, [])
 
   const steps = [
     { step: 1, title: 'Registrácia', desc: 'Vytvorte školský účet a potvrďte GDPR súhlas.' },
@@ -37,7 +59,7 @@ export default function HomePage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
             <div className="rounded-[1.5rem] border border-white/15 bg-white/10 p-5 backdrop-blur">
               <p className="text-sm uppercase tracking-[0.2em] text-slate-300">Dostupné technológie</p>
-              <p className="mt-2 text-3xl font-bold text-white">6</p>
+              <p className="mt-2 text-3xl font-bold text-white">{technologies.length}</p>
               <p className="mt-2 text-sm leading-6 text-slate-300">Robotika, VR/AR, IoT senzory a ďalšie.</p>
             </div>
             <div className="rounded-[1.5rem] border border-white/15 bg-white/10 p-5 backdrop-blur">

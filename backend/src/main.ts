@@ -6,11 +6,19 @@ import morgan from 'morgan'
 import compression from 'compression'
 import jwt from 'jsonwebtoken'
 import calendarRoutes, {
+  adminUpdateDemoReservationWorkflow,
   appendAdminAuditLog,
+  appendDemoNotification,
+  cancelDemoReservationByUser,
   getAdminAuditLogs,
+  getAllDemoNotifications,
   getAllDemoReservations,
+  getDemoReservationById,
+  getDemoNotificationsForUser,
   getDemoReservationsForUser,
+  respondToDemoAlternativeByUser,
   resetDemoReservationData,
+  updateDemoReservationByUser,
   updateDemoReservationStatus
 } from './routes/calendar'
 import authRoutes from './routes/authDemo'
@@ -28,6 +36,91 @@ interface DecodedToken {
   id?: string
   email?: string
   role?: string
+}
+
+const escapeCsv = (value: unknown): string => {
+  const raw = value === null || value === undefined ? '' : String(value)
+  if (raw.includes(',') || raw.includes('"') || raw.includes('\n')) {
+    return `"${raw.replace(/"/g, '""')}"`
+  }
+  return raw
+}
+
+const formatIcsTimestamp = (isoDate: string): string => {
+  const date = new Date(isoDate)
+  const year = date.getUTCFullYear()
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(date.getUTCDate()).padStart(2, '0')
+  const hours = String(date.getUTCHours()).padStart(2, '0')
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0')
+  const seconds = String(date.getUTCSeconds()).padStart(2, '0')
+  return `${year}${month}${day}T${hours}${minutes}${seconds}Z`
+}
+
+const buildReservationIcs = (reservation: {
+  id: string
+  reservationCode?: string
+  technology: string
+  selectedTechnologies: string[]
+  startTime: string
+  endTime: string
+  purpose?: string | null
+}): string => {
+  const uid = `${reservation.reservationCode || reservation.id}@kira-demo.local`
+  const nowStamp = formatIcsTimestamp(new Date().toISOString())
+  const startStamp = formatIcsTimestamp(reservation.startTime)
+  const endStamp = formatIcsTimestamp(reservation.endTime)
+  const technologies = reservation.selectedTechnologies.length > 0
+    ? reservation.selectedTechnologies.join(', ')
+    : reservation.technology
+  const summary = `KIRA rezervacia ${reservation.reservationCode || reservation.id}`
+  const description = [
+    `Technologie: ${technologies}`,
+    `Ucel: ${reservation.purpose || 'Nezadany'}`,
+    `Demo ICS subor - simulovana pozvanka`
+  ].join('\\n')
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//KIRA//Demo Reservation//SK',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART:${startStamp}`,
+    `DTEND:${endStamp}`,
+    `SUMMARY:${summary}`,
+    `DESCRIPTION:${description}`,
+    'LOCATION:STEM naves - demo',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n')
+}
+
+const getReservationTechnologiesForLog = (reservation: {
+  technology?: string
+  selectedTechnologies?: string[]
+}): string => {
+  const technologies = Array.isArray(reservation.selectedTechnologies) && reservation.selectedTechnologies.length > 0
+    ? reservation.selectedTechnologies
+    : reservation.technology
+      ? [reservation.technology]
+      : []
+
+  return technologies.join(', ')
+}
+
+const getReservationWhenForLog = (reservation: {
+  startTime?: string
+  endTime?: string
+}): string => {
+  if (!reservation.startTime || !reservation.endTime) {
+    return 'neznamy termin'
+  }
+
+  return `${reservation.startTime} -> ${reservation.endTime}`
 }
 
 const getUserFromRequest = (req: Request): DecodedToken | null => {
@@ -86,9 +179,18 @@ app.get('/api', (_req: Request, res: Response) => {
       },
       reservations: {
         getAll: 'GET /api/reservations',
-        create: 'POST /api/reservations',
+        getMy: 'GET /api/reservations/me',
+        updateMine: 'PATCH /api/reservations/:id',
+        cancelMine: 'DELETE /api/reservations/:id',
         approve: 'POST /api/reservations/:id/approve',
-        exportPdf: 'GET /api/reservations/:id/pdf'
+        reject: 'POST /api/reservations/:id/reject',
+        needsInfo: 'POST /api/reservations/:id/request-info',
+        proposeAlternative: 'POST /api/reservations/:id/propose-alternative',
+        acceptAlternative: 'POST /api/reservations/:id/accept-alternative',
+        rejectAlternative: 'POST /api/reservations/:id/reject-alternative',
+        markCompleted: 'POST /api/reservations/:id/complete',
+        exportCsv: 'GET /api/exports/reservations.csv',
+        downloadIcs: 'GET /api/reservations/:id/ics'
       },
       technologies: 'GET /api/technologies',
       calendar: {
@@ -121,6 +223,21 @@ app.get('/api/reservations/me', (req: Request, res: Response) => {
     success: true,
     data: reservations,
     total: reservations.length
+  })
+})
+
+app.get('/api/notifications/me', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const notifications = getDemoNotificationsForUser(user.id, user.email)
+  return res.json({
+    success: true,
+    data: notifications,
+    total: notifications.length
   })
 })
 
@@ -179,12 +296,26 @@ app.post('/api/reservations/:id/approve', (req: Request, res: Response) => {
     location: `POST /api/reservations/${reservationId}/approve`,
     entityType: 'reservation',
     entityId: reservationAuditId,
-    summary: `Akceptovana rezervacia ID ${reservationAuditId}`,
+    summary: `Akceptovana rezervacia ID ${reservationAuditId}; termin: ${getReservationWhenForLog(updated)}; technologie: ${getReservationTechnologiesForLog(updated)}`,
     newValues: {
       status: updated.status,
       reservationCode: updated.reservationCode || null,
-      approvalNotes: updated.approvalNotes || null
+      approvalNotes: updated.approvalNotes || null,
+      reservationWhen: getReservationWhenForLog(updated),
+      reservationTechnologies: getReservationTechnologiesForLog(updated)
     }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-approved',
+    recipient: {
+      id: updated.user?.id,
+      email: updated.user?.email
+    },
+    reservationId: updated.id,
+    reservationCode: updated.reservationCode,
+    subject: `Rezervacia ${updated.reservationCode || updated.id} bola schvalena`,
+    message: `Vasa rezervacia bola schvalena. Termin: ${updated.startTime}`
   })
 
   return res.json({
@@ -229,12 +360,26 @@ app.post('/api/reservations/:id/reject', (req: Request, res: Response) => {
     location: `POST /api/reservations/${reservationId}/reject`,
     entityType: 'reservation',
     entityId: reservationAuditId,
-    summary: `Zamietnuta rezervacia ID ${reservationAuditId}`,
+    summary: `Zamietnuta rezervacia ID ${reservationAuditId}; termin: ${getReservationWhenForLog(updated)}; technologie: ${getReservationTechnologiesForLog(updated)}`,
     newValues: {
       status: updated.status,
       reservationCode: updated.reservationCode || null,
-      rejectionReason: updated.rejectionReason || null
+      rejectionReason: updated.rejectionReason || null,
+      reservationWhen: getReservationWhenForLog(updated),
+      reservationTechnologies: getReservationTechnologiesForLog(updated)
     }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-rejected',
+    recipient: {
+      id: updated.user?.id,
+      email: updated.user?.email
+    },
+    reservationId: updated.id,
+    reservationCode: updated.reservationCode,
+    subject: `Rezervacia ${updated.reservationCode || updated.id} bola zamietnuta`,
+    message: updated.rejectionReason || 'Rezervacia bola zamietnuta administratorom.'
   })
 
   return res.json({
@@ -272,6 +417,428 @@ app.post('/api/reservations/reset', (req: Request, res: Response) => {
     success: true,
     message: 'All demo reservations were reset',
     clearedReservations: result.clearedReservations
+  })
+})
+
+app.patch('/api/reservations/:id', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const reservationId = req.params.id
+  const updated = updateDemoReservationByUser(reservationId, user.id, user.email, {
+    purpose: typeof req.body?.purpose === 'string' ? req.body.purpose : undefined,
+    additionalNotes:
+      typeof req.body?.additionalNotes === 'string' ? req.body.additionalNotes : undefined,
+    materialRequirements:
+      typeof req.body?.materialRequirements === 'string' ? req.body.materialRequirements : undefined,
+    numberOfParticipants:
+      typeof req.body?.numberOfParticipants === 'number'
+        ? req.body.numberOfParticipants
+        : undefined
+  })
+
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  appendDemoNotification({
+    type: 'reservation-updated',
+    recipient: {
+      id: updated.user?.id,
+      email: updated.user?.email
+    },
+    reservationId: updated.id,
+    reservationCode: updated.reservationCode,
+    subject: `Rezervacia ${updated.reservationCode || updated.id} bola upravena`,
+    message: 'Uprava rezervacie bola v demo systeme uspesne ulozena.'
+  })
+
+  return res.json({
+    success: true,
+    message: 'Reservation updated',
+    data: updated
+  })
+})
+
+app.delete('/api/reservations/:id', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const result = cancelDemoReservationByUser(req.params.id, user.id, user.email)
+  if (!result.reservation) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  if (!result.allowed) {
+    return res.status(409).json({
+      error: result.message,
+      reservation: result.reservation
+    })
+  }
+
+  appendDemoNotification({
+    type: 'reservation-cancelled',
+    recipient: {
+      id: result.reservation.user?.id,
+      email: result.reservation.user?.email
+    },
+    reservationId: result.reservation.id,
+    reservationCode: result.reservation.reservationCode,
+    subject: `Rezervacia ${result.reservation.reservationCode || result.reservation.id} bola zrusena`,
+    message: 'Rezervacia bola zrusena podla storno podmienok demo verzie.'
+  })
+
+  return res.json({
+    success: true,
+    message: result.message,
+    data: result.reservation
+  })
+})
+
+app.post('/api/reservations/:id/request-info', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const updated = adminUpdateDemoReservationWorkflow(req.params.id, 'needs_info', {
+    reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined
+  })
+
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.request-info',
+    location: `POST /api/reservations/${req.params.id}/request-info`,
+    entityType: 'reservation',
+    entityId: updated.reservationCode || updated.id,
+    summary: `Rezervacia ${updated.reservationCode || updated.id} vratena na doplnenie; termin: ${getReservationWhenForLog(updated)}; technologie: ${getReservationTechnologiesForLog(updated)}`,
+    newValues: {
+      status: updated.status,
+      reason: updated.needsInfoReason || null,
+      reservationWhen: getReservationWhenForLog(updated),
+      reservationTechnologies: getReservationTechnologiesForLog(updated)
+    }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-needs-info',
+    recipient: {
+      id: updated.user?.id,
+      email: updated.user?.email
+    },
+    reservationId: updated.id,
+    reservationCode: updated.reservationCode,
+    subject: `Doplnenie udajov k rezervacii ${updated.reservationCode || updated.id}`,
+    message: updated.needsInfoReason || 'Administrator poziadal o doplnenie informacii.'
+  })
+
+  return res.json({ success: true, data: updated })
+})
+
+app.post('/api/reservations/:id/propose-alternative', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const start = typeof req.body?.alternativeStartTime === 'string' ? req.body.alternativeStartTime : ''
+  const end = typeof req.body?.alternativeEndTime === 'string' ? req.body.alternativeEndTime : ''
+  if (!start || !end) {
+    return res.status(400).json({ error: 'alternativeStartTime and alternativeEndTime are required' })
+  }
+
+  const updated = adminUpdateDemoReservationWorkflow(req.params.id, 'alternative_proposed', {
+    reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+    alternativeStartTime: start,
+    alternativeEndTime: end
+  })
+
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.propose-alternative',
+    location: `POST /api/reservations/${req.params.id}/propose-alternative`,
+    entityType: 'reservation',
+    entityId: updated.reservationCode || updated.id,
+    summary: `Navrhnuty alternativny termin pre ${updated.reservationCode || updated.id}; povodny termin: ${getReservationWhenForLog(updated)}; technologie: ${getReservationTechnologiesForLog(updated)}`,
+    newValues: {
+      status: updated.status,
+      alternativeProposal: updated.alternativeProposal || null,
+      reservationWhen: getReservationWhenForLog(updated),
+      reservationTechnologies: getReservationTechnologiesForLog(updated)
+    }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-alternative-proposed',
+    recipient: {
+      id: updated.user?.id,
+      email: updated.user?.email
+    },
+    reservationId: updated.id,
+    reservationCode: updated.reservationCode,
+    subject: `Alternativny termin pre ${updated.reservationCode || updated.id}`,
+    message:
+      updated.alternativeProposal
+        ? `Navrh terminu: ${updated.alternativeProposal.startTime} - ${updated.alternativeProposal.endTime}`
+        : 'Administrator navrhol alternativny termin.'
+  })
+
+  return res.json({ success: true, data: updated })
+})
+
+app.post('/api/reservations/:id/complete', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const updated = adminUpdateDemoReservationWorkflow(req.params.id, 'completed')
+  if (!updated) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.complete',
+    location: `POST /api/reservations/${req.params.id}/complete`,
+    entityType: 'reservation',
+    entityId: updated.reservationCode || updated.id,
+    summary: `Rezervacia ${updated.reservationCode || updated.id} oznacena ako prebehla; termin: ${getReservationWhenForLog(updated)}; technologie: ${getReservationTechnologiesForLog(updated)}`,
+    newValues: {
+      status: updated.status,
+      completedAt: updated.completedAt || null,
+      reservationWhen: getReservationWhenForLog(updated),
+      reservationTechnologies: getReservationTechnologiesForLog(updated)
+    }
+  })
+
+  return res.json({ success: true, data: updated })
+})
+
+app.post('/api/reservations/:id/accept-alternative', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const result = respondToDemoAlternativeByUser(req.params.id, user.id, user.email, 'accept')
+  if (result.code === 'not_found') {
+    return res.status(404).json({ error: result.message })
+  }
+
+  if (result.code === 'unauthorized') {
+    return res.status(403).json({ error: result.message })
+  }
+
+  if (result.code === 'invalid_state') {
+    return res.status(409).json({ error: result.message, reservation: result.reservation })
+  }
+
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.accept-alternative-by-user',
+    location: `POST /api/reservations/${req.params.id}/accept-alternative`,
+    entityType: 'reservation',
+    entityId: result.reservation?.reservationCode || result.reservation?.id,
+    summary: `Pouzivatel akceptoval alternativu pre ${result.reservation?.reservationCode || result.reservation?.id}; novy termin: ${getReservationWhenForLog(result.reservation || {})}; technologie: ${getReservationTechnologiesForLog(result.reservation || {})}`,
+    newValues: {
+      status: result.reservation?.status,
+      startTime: result.reservation?.startTime,
+      endTime: result.reservation?.endTime,
+      reservationWhen: getReservationWhenForLog(result.reservation || {}),
+      reservationTechnologies: getReservationTechnologiesForLog(result.reservation || {})
+    }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-alternative-accepted',
+    recipient: {
+      id: result.reservation?.user?.id,
+      email: result.reservation?.user?.email
+    },
+    reservationId: result.reservation?.id || req.params.id,
+    reservationCode: result.reservation?.reservationCode,
+    subject: `Alternativny termin prijaty pre ${result.reservation?.reservationCode || req.params.id}`,
+    message: 'Alternativny termin bol akceptovany a rezervacia je znovu v stave odoslana.'
+  })
+
+  return res.json({ success: true, message: result.message, data: result.reservation })
+})
+
+app.post('/api/reservations/:id/reject-alternative', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined
+  const result = respondToDemoAlternativeByUser(req.params.id, user.id, user.email, 'reject', reason)
+  if (result.code === 'not_found') {
+    return res.status(404).json({ error: result.message })
+  }
+
+  if (result.code === 'unauthorized') {
+    return res.status(403).json({ error: result.message })
+  }
+
+  if (result.code === 'invalid_state') {
+    return res.status(409).json({ error: result.message, reservation: result.reservation })
+  }
+
+  appendAdminAuditLog({
+    actor: user,
+    action: 'reservation.reject-alternative-by-user',
+    location: `POST /api/reservations/${req.params.id}/reject-alternative`,
+    entityType: 'reservation',
+    entityId: result.reservation?.reservationCode || result.reservation?.id,
+    summary: `Pouzivatel odmietol alternativu pre ${result.reservation?.reservationCode || result.reservation?.id}; termin: ${getReservationWhenForLog(result.reservation || {})}; technologie: ${getReservationTechnologiesForLog(result.reservation || {})}`,
+    newValues: {
+      status: result.reservation?.status,
+      needsInfoReason: result.reservation?.needsInfoReason || null,
+      reservationWhen: getReservationWhenForLog(result.reservation || {}),
+      reservationTechnologies: getReservationTechnologiesForLog(result.reservation || {})
+    }
+  })
+
+  appendDemoNotification({
+    type: 'reservation-alternative-rejected',
+    recipient: {
+      id: result.reservation?.user?.id,
+      email: result.reservation?.user?.email
+    },
+    reservationId: result.reservation?.id || req.params.id,
+    reservationCode: result.reservation?.reservationCode,
+    subject: `Alternativny termin odmietnuty pre ${result.reservation?.reservationCode || req.params.id}`,
+    message: result.reservation?.needsInfoReason || 'Alternativny termin bol odmietnuty pouzivatelom.'
+  })
+
+  return res.json({ success: true, message: result.message, data: result.reservation })
+})
+
+app.get('/api/reservations/:id/ics', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  const reservation = getDemoReservationById(req.params.id)
+  if (!reservation) {
+    return res.status(404).json({ error: 'Reservation not found' })
+  }
+
+  const isOwner = reservation.user?.id === user.id || reservation.user?.email?.toLowerCase() === user.email?.toLowerCase()
+  if (!isOwner && user.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden' })
+  }
+
+  const ics = buildReservationIcs(reservation)
+  const filename = `${reservation.reservationCode || reservation.id}.ics`
+
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  return res.send(ics)
+})
+
+app.get('/api/exports/reservations.csv', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const rows = getAllDemoReservations().map((reservation) => [
+    reservation.reservationCode || reservation.id,
+    reservation.status,
+    reservation.user?.schoolName || '',
+    reservation.user?.email || '',
+    reservation.startTime,
+    reservation.endTime,
+    reservation.numberOfParticipants,
+    reservation.selectedTechnologies.join('; '),
+    reservation.createdAt,
+    reservation.approvedAt || '',
+    reservation.rejectedAt || '',
+    reservation.cancelledAt || '',
+    reservation.completedAt || ''
+  ])
+
+  const header = [
+    'reservationCode',
+    'status',
+    'schoolName',
+    'email',
+    'startTime',
+    'endTime',
+    'participants',
+    'technologies',
+    'createdAt',
+    'approvedAt',
+    'rejectedAt',
+    'cancelledAt',
+    'completedAt'
+  ]
+
+  const csvContent = [header, ...rows]
+    .map((row) => row.map((value) => escapeCsv(value)).join(','))
+    .join('\n')
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+  res.setHeader('Content-Disposition', 'attachment; filename="reservations-demo-export.csv"')
+  return res.send(csvContent)
+})
+
+app.get('/api/admin/notifications', (req: Request, res: Response) => {
+  const user = getUserFromRequest(req)
+
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+
+  if (user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' })
+  }
+
+  const notifications = getAllDemoNotifications()
+  return res.json({
+    success: true,
+    data: notifications,
+    total: notifications.length
   })
 })
 

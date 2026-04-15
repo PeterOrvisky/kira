@@ -11,6 +11,11 @@ interface ReservationItem {
   numberOfParticipants?: number
   technology?: string
   selectedTechnologies?: string[]
+  userAlternativeResponse?: {
+    decision: 'accepted' | 'rejected'
+    reason?: string | null
+    decidedAt: string
+  } | null
   createdAt?: string
   user?: {
     id?: string
@@ -166,7 +171,10 @@ export default function AdminPage() {
   }
 
   const pendingReservations = reservations.filter((r: any) => r.status === 'submitted')
+  const needsInfoReservations = reservations.filter((r: any) => r.status === 'needs_info')
+  const alternativeReservations = reservations.filter((r: any) => r.status === 'alternative_proposed')
   const approvedReservations = reservations.filter((r: any) => r.status === 'approved')
+  const completedReservations = reservations.filter((r: any) => r.status === 'completed')
   const rejectedReservations = reservations.filter((r: any) => r.status === 'rejected')
 
   const technologySummaries = technologies.map((technologyName) => {
@@ -366,6 +374,25 @@ export default function AdminPage() {
     return 'bg-slate-200 text-slate-700 border border-slate-300'
   }
 
+  const parsePromptDateTimeToIso = (value: string): string | null => {
+    const normalized = value.trim().replace(' ', 'T')
+    const simpleMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(normalized)
+
+    if (simpleMatch) {
+      const parsed = new Date(`${simpleMatch[1]}T${simpleMatch[2]}:00`)
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString()
+      }
+    }
+
+    const parsed = new Date(value)
+    if (Number.isNaN(parsed.getTime())) {
+      return null
+    }
+
+    return parsed.toISOString()
+  }
+
   const handleApprove = async (reservationId: string) => {
     try {
       setProcessingReservationId(reservationId)
@@ -409,6 +436,127 @@ export default function AdminPage() {
       setActionError(error?.response?.data?.error || 'Zamietnutie rezervácie zlyhalo.')
     } finally {
       setProcessingReservationId(null)
+    }
+  }
+
+  const handleRequestInfo = async (reservationId: string) => {
+    const reason = window.prompt('Čo má škola doplniť?', '') || ''
+
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.post(`/api/reservations/${reservationId}/request-info`, {
+        reason
+      })
+      const updated = response.data?.data
+
+      setReservations((prev) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage('Rezervácia bola vrátená na doplnenie.')
+      await fetchAdminData()
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Operácia zlyhala.')
+    } finally {
+      setProcessingReservationId(null)
+    }
+  }
+
+  const handleProposeAlternative = async (reservationId: string) => {
+    const startPromptValue = window.prompt(
+      'Zadajte ZAČIATOK alternatívneho termínu presne vo formáte RRRR-MM-DD HH:MM (napr. 2026-05-20 09:00):',
+      ''
+    ) || ''
+    const endPromptValue = window.prompt(
+      'Zadajte KONIEC alternatívneho termínu presne vo formáte RRRR-MM-DD HH:MM (napr. 2026-05-20 11:00):',
+      ''
+    ) || ''
+    const reason = window.prompt(
+      'Poznámka pre školu (voliteľné) - napr. dôvod zmeny termínu:',
+      ''
+    ) || ''
+
+    if (!startPromptValue || !endPromptValue) {
+      setActionError('Alternatívny začiatok aj koniec sú povinné.')
+      return
+    }
+
+    const alternativeStartTime = parsePromptDateTimeToIso(startPromptValue)
+    const alternativeEndTime = parsePromptDateTimeToIso(endPromptValue)
+
+    if (!alternativeStartTime || !alternativeEndTime) {
+      setActionError('Neplatný formát dátumu/času. Použite formát RRRR-MM-DD HH:MM.')
+      return
+    }
+
+    if (new Date(alternativeEndTime).getTime() <= new Date(alternativeStartTime).getTime()) {
+      setActionError('Koniec termínu musí byť neskôr ako začiatok.')
+      return
+    }
+
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.post(`/api/reservations/${reservationId}/propose-alternative`, {
+        alternativeStartTime,
+        alternativeEndTime,
+        reason
+      })
+      const updated = response.data?.data
+
+      setReservations((prev) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage('Bol navrhnutý alternatívny termín.')
+      await fetchAdminData()
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Návrh alternatívy zlyhal.')
+    } finally {
+      setProcessingReservationId(null)
+    }
+  }
+
+  const handleComplete = async (reservationId: string) => {
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.post(`/api/reservations/${reservationId}/complete`)
+      const updated = response.data?.data
+
+      setReservations((prev) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage('Rezervácia bola označená ako prebehnutá.')
+      await fetchAdminData()
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Zmena stavu zlyhala.')
+    } finally {
+      setProcessingReservationId(null)
+    }
+  }
+
+  const handleExportReservationsCsv = async () => {
+    try {
+      const response = await apiClient.get('/api/exports/reservations.csv', {
+        responseType: 'blob'
+      })
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', 'reservations-demo-export.csv')
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'CSV export zlyhal.')
     }
   }
 
@@ -826,6 +974,11 @@ export default function AdminPage() {
                         {Array.isArray(res.selectedTechnologies) && res.selectedTechnologies.length > 0 && (
                           <p className="text-sm text-slate-600">Technológie: {res.selectedTechnologies.join(', ')}</p>
                         )}
+                        {res.userAlternativeResponse?.decision === 'rejected' && (
+                          <p className="text-sm font-medium text-indigo-700">
+                            Používateľ odmietol alternatívu. Teraz je možné už len schváliť alebo zamietnuť.
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <button
@@ -842,11 +995,52 @@ export default function AdminPage() {
                         >
                           {processingReservationId === res.id ? 'Spracúvam...' : 'Zamietnuť'}
                         </button>
+                        {res.userAlternativeResponse?.decision !== 'rejected' && (
+                          <>
+                            <button
+                              className="kira-btn-secondary px-4 py-2 text-sm"
+                              onClick={() => handleRequestInfo(res.id)}
+                              disabled={processingReservationId === res.id}
+                            >
+                              Vrátiť na doplnenie
+                            </button>
+                            <button
+                              className="kira-btn-secondary px-4 py-2 text-sm"
+                              onClick={() => handleProposeAlternative(res.id)}
+                              disabled={processingReservationId === res.id}
+                            >
+                              Navrhnúť alternatívu
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {approvedReservations.length > 0 && (
+            <div className="mt-6 rounded-[1.25rem] border border-slate-200 bg-white p-4">
+              <h3 className="text-lg font-bold text-slate-900">Schválené rezervácie (označenie ako prebehnuté)</h3>
+              <div className="mt-3 space-y-2">
+                {approvedReservations.slice(0, 8).map((res: any) => (
+                  <div key={res.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{res.reservationCode || res.id}</p>
+                      <p className="text-xs text-slate-500">{res.user?.schoolName || 'Neznáma škola'}</p>
+                    </div>
+                    <button
+                      className="kira-btn-secondary px-3 py-2 text-xs"
+                      onClick={() => handleComplete(res.id)}
+                      disabled={processingReservationId === res.id}
+                    >
+                      Označiť ako prebehlo
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -1447,6 +1641,29 @@ export default function AdminPage() {
                   <p className="text-sm text-slate-500">Zamietnuté</p>
                   <p className="mt-2 text-2xl font-bold text-rose-700">{rejectedReservations.length}</p>
                 </div>
+                <div className="kira-stat">
+                  <p className="text-sm text-slate-500">Na doplnenie</p>
+                  <p className="mt-2 text-2xl font-bold text-blue-700">{needsInfoReservations.length}</p>
+                </div>
+                <div className="kira-stat">
+                  <p className="text-sm text-slate-500">Alternatíva navrhnutá</p>
+                  <p className="mt-2 text-2xl font-bold text-indigo-700">{alternativeReservations.length}</p>
+                </div>
+                <div className="kira-stat">
+                  <p className="text-sm text-slate-500">Prebehlo</p>
+                  <p className="mt-2 text-2xl font-bold text-sky-700">{completedReservations.length}</p>
+                </div>
+              </div>
+
+              <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
+                <h3 className="mb-2 text-xl font-bold text-slate-950">Export rezervácií</h3>
+                <p className="mb-4 text-sm text-slate-600">Stiahni CSV export rezervácií pre demo prezentáciu.</p>
+                <button
+                  className="kira-btn-primary px-4 py-2 text-sm"
+                  onClick={handleExportReservationsCsv}
+                >
+                  Stiahnuť CSV
+                </button>
               </div>
 
               <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">

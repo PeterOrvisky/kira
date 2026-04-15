@@ -6,7 +6,15 @@ const router = Router()
 type EventType = 'school' | 'public'
 type SlotStatus = 'available' | 'full' | 'blocked'
 type PublicAccessMode = 'interactive-vr-ar' | 'presentation-only'
-type ReservationStatus = 'submitted' | 'approved' | 'rejected'
+type ReservationStatus =
+  | 'draft'
+  | 'submitted'
+  | 'needs_info'
+  | 'alternative_proposed'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'completed'
 
 interface CalendarSlot {
   id: string
@@ -95,13 +103,50 @@ export interface DemoReservation {
   createdAt: string
   approvedAt?: string | null
   rejectedAt?: string | null
+  cancelledAt?: string | null
+  completedAt?: string | null
   approvalNotes?: string | null
   rejectionReason?: string | null
+  needsInfoReason?: string | null
+  alternativeProposal?: {
+    startTime: string
+    endTime: string
+    note?: string | null
+  } | null
+  userAlternativeResponse?: {
+    decision: 'accepted' | 'rejected'
+    reason?: string | null
+    decidedAt: string
+  } | null
   user?: {
     id?: string
     email?: string
     schoolName?: string
   }
+}
+
+export interface DemoNotification {
+  id: string
+  timestamp: string
+  channel: 'email-simulated'
+  type:
+    | 'reservation-submitted'
+    | 'reservation-approved'
+    | 'reservation-rejected'
+    | 'reservation-needs-info'
+    | 'reservation-alternative-proposed'
+    | 'reservation-alternative-accepted'
+    | 'reservation-alternative-rejected'
+    | 'reservation-updated'
+    | 'reservation-cancelled'
+  recipient: {
+    id?: string
+    email?: string
+  }
+  reservationId: string
+  reservationCode?: string
+  subject: string
+  message: string
 }
 
 const BOOKING_RULES = {
@@ -280,6 +325,7 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
 // Large demo calendar: multiple slots per day for approximately 4 months.
 const MOCK_SLOTS: CalendarSlot[] = generateMockSlots(120)
 const DEMO_RESERVATIONS: DemoReservation[] = []
+const DEMO_NOTIFICATIONS: DemoNotification[] = []
 const ADMIN_AUDIT_LOGS: AdminAuditLogEntry[] = []
 let reservationSequence = 1
 
@@ -313,6 +359,42 @@ export const appendAdminAuditLog = (
 
 export const getAdminAuditLogs = (): AdminAuditLogEntry[] => [...ADMIN_AUDIT_LOGS]
 
+export const appendDemoNotification = (
+  input: Omit<DemoNotification, 'id' | 'timestamp' | 'channel'>
+): DemoNotification => {
+  const entry: DemoNotification = {
+    id: `notif-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    timestamp: new Date().toISOString(),
+    channel: 'email-simulated',
+    ...input
+  }
+
+  DEMO_NOTIFICATIONS.unshift(entry)
+
+  if (DEMO_NOTIFICATIONS.length > 800) {
+    DEMO_NOTIFICATIONS.length = 800
+  }
+
+  return entry
+}
+
+export const getDemoNotificationsForUser = (userId?: string, userEmail?: string): DemoNotification[] => {
+  const normalizedEmail = userEmail?.toLowerCase()
+  return DEMO_NOTIFICATIONS.filter((entry) => {
+    if (userId && entry.recipient.id === userId) {
+      return true
+    }
+
+    if (normalizedEmail && entry.recipient.email?.toLowerCase() === normalizedEmail) {
+      return true
+    }
+
+    return false
+  })
+}
+
+export const getAllDemoNotifications = (): DemoNotification[] => [...DEMO_NOTIFICATIONS]
+
 const regenerateCalendarSlots = (): void => {
   const regeneratedSlots = generateMockSlots(120)
   MOCK_SLOTS.splice(0, MOCK_SLOTS.length, ...regeneratedSlots)
@@ -321,6 +403,7 @@ const regenerateCalendarSlots = (): void => {
 export const resetDemoReservationData = (): { clearedReservations: number } => {
   const clearedReservations = DEMO_RESERVATIONS.length
   DEMO_RESERVATIONS.splice(0, DEMO_RESERVATIONS.length)
+  DEMO_NOTIFICATIONS.splice(0, DEMO_NOTIFICATIONS.length)
 
   regenerateCalendarSlots()
 
@@ -365,6 +448,11 @@ export const updateDemoReservationStatus = (
 
   const now = new Date().toISOString()
   reservation.status = status
+  reservation.needsInfoReason = null
+  reservation.alternativeProposal = null
+  reservation.userAlternativeResponse = null
+  reservation.cancelledAt = null
+  reservation.completedAt = null
 
   if (status === 'approved') {
     reservation.approvedAt = now
@@ -372,10 +460,262 @@ export const updateDemoReservationStatus = (
     reservation.approvalNotes = note || null
     reservation.rejectionReason = null
   } else {
+    // Rejection returns reserved capacity back to linked slots.
+    const relatedSlots = MOCK_SLOTS.filter((slot) => reservation.linkedSlotIds.includes(slot.id))
+    relatedSlots.forEach((slot) => {
+      slot.bookedCount = Math.max(0, slot.bookedCount - reservation.numberOfParticipants)
+      slot.status = getSlotStatus(slot)
+    })
+
     reservation.rejectedAt = now
     reservation.approvedAt = null
     reservation.rejectionReason = note || null
     reservation.approvalNotes = null
+  }
+
+  return reservation
+}
+
+export const getDemoReservationById = (reservationId: string): DemoReservation | null => {
+  return DEMO_RESERVATIONS.find((item) => item.id === reservationId) || null
+}
+
+export const updateDemoReservationByUser = (
+  reservationId: string,
+  userId?: string,
+  userEmail?: string,
+  payload?: {
+    purpose?: string
+    additionalNotes?: string
+    materialRequirements?: string
+    numberOfParticipants?: number
+  }
+): DemoReservation | null => {
+  const reservation = DEMO_RESERVATIONS.find((item) => item.id === reservationId)
+  if (!reservation) {
+    return null
+  }
+
+  const normalizedEmail = userEmail?.toLowerCase()
+  const isOwner =
+    (userId && reservation.user?.id === userId) ||
+    (normalizedEmail && reservation.user?.email?.toLowerCase() === normalizedEmail)
+
+  if (!isOwner) {
+    return null
+  }
+
+  if (!['draft', 'submitted', 'needs_info', 'alternative_proposed'].includes(reservation.status)) {
+    return reservation
+  }
+
+  if (payload?.purpose !== undefined) {
+    reservation.purpose = payload.purpose.trim() || null
+  }
+  if (payload?.additionalNotes !== undefined) {
+    reservation.additionalNotes = payload.additionalNotes.trim() || null
+  }
+  if (payload?.materialRequirements !== undefined) {
+    reservation.materialRequirements = payload.materialRequirements.trim() || null
+  }
+
+  if (payload?.numberOfParticipants !== undefined) {
+    const requestedParticipants = Number(payload.numberOfParticipants)
+    if (Number.isFinite(requestedParticipants) && requestedParticipants > 0) {
+      const relatedSlots = MOCK_SLOTS.filter((slot) => reservation.linkedSlotIds.includes(slot.id))
+      const minimumCapacity = relatedSlots.reduce((acc, slot) => {
+        const availabilityWithoutThisReservation = slot.capacity - (slot.bookedCount - reservation.numberOfParticipants)
+        return Math.min(acc, availabilityWithoutThisReservation)
+      }, Number.MAX_SAFE_INTEGER)
+
+      if (requestedParticipants <= minimumCapacity) {
+        const diff = requestedParticipants - reservation.numberOfParticipants
+        relatedSlots.forEach((slot) => {
+          slot.bookedCount += diff
+          slot.status = getSlotStatus(slot)
+        })
+        reservation.numberOfParticipants = requestedParticipants
+      }
+    }
+  }
+
+  return reservation
+}
+
+export const cancelDemoReservationByUser = (
+  reservationId: string,
+  userId?: string,
+  userEmail?: string
+): { reservation: DemoReservation | null; allowed: boolean; message: string } => {
+  const reservation = DEMO_RESERVATIONS.find((item) => item.id === reservationId)
+  if (!reservation) {
+    return { reservation: null, allowed: false, message: 'Reservation not found' }
+  }
+
+  const normalizedEmail = userEmail?.toLowerCase()
+  const isOwner =
+    (userId && reservation.user?.id === userId) ||
+    (normalizedEmail && reservation.user?.email?.toLowerCase() === normalizedEmail)
+
+  if (!isOwner) {
+    return { reservation: null, allowed: false, message: 'Unauthorized' }
+  }
+
+  const now = new Date()
+  const start = new Date(reservation.startTime)
+  const msDiff = start.getTime() - now.getTime()
+  const daysUntilStart = msDiff / (1000 * 60 * 60 * 24)
+  if (daysUntilStart < 14) {
+    return {
+      reservation,
+      allowed: false,
+      message: 'Storno je mozne najneskor 14 dni pred terminom. Kontaktujte admina.'
+    }
+  }
+
+  if (['cancelled', 'rejected', 'completed'].includes(reservation.status)) {
+    return { reservation, allowed: false, message: 'Rezervaciu uz nie je mozne zrusit.' }
+  }
+
+  reservation.status = 'cancelled'
+  reservation.cancelledAt = new Date().toISOString()
+
+  const relatedSlots = MOCK_SLOTS.filter((slot) => reservation.linkedSlotIds.includes(slot.id))
+  relatedSlots.forEach((slot) => {
+    slot.bookedCount = Math.max(0, slot.bookedCount - reservation.numberOfParticipants)
+    slot.status = getSlotStatus(slot)
+  })
+
+  return { reservation, allowed: true, message: 'Rezervacia bola zrusena.' }
+}
+
+export const respondToDemoAlternativeByUser = (
+  reservationId: string,
+  userId: string | undefined,
+  userEmail: string | undefined,
+  decision: 'accept' | 'reject',
+  reason?: string
+): {
+  code: 'ok' | 'not_found' | 'unauthorized' | 'invalid_state'
+  reservation: DemoReservation | null
+  message: string
+} => {
+  const reservation = DEMO_RESERVATIONS.find((item) => item.id === reservationId)
+  if (!reservation) {
+    return {
+      code: 'not_found',
+      reservation: null,
+      message: 'Reservation not found'
+    }
+  }
+
+  const normalizedEmail = userEmail?.toLowerCase()
+  const isOwner =
+    (userId && reservation.user?.id === userId) ||
+    (normalizedEmail && reservation.user?.email?.toLowerCase() === normalizedEmail)
+
+  if (!isOwner) {
+    return {
+      code: 'unauthorized',
+      reservation: null,
+      message: 'Unauthorized'
+    }
+  }
+
+  if (reservation.status !== 'alternative_proposed' || !reservation.alternativeProposal) {
+    return {
+      code: 'invalid_state',
+      reservation,
+      message: 'Pre tuto rezervaciu nie je aktivny navrh alternativneho terminu.'
+    }
+  }
+
+  if (decision === 'accept') {
+    reservation.startTime = reservation.alternativeProposal.startTime
+    reservation.endTime = reservation.alternativeProposal.endTime
+    reservation.status = 'submitted'
+    reservation.alternativeProposal = null
+    reservation.needsInfoReason = null
+    reservation.userAlternativeResponse = {
+      decision: 'accepted',
+      reason: null,
+      decidedAt: new Date().toISOString()
+    }
+
+    return {
+      code: 'ok',
+      reservation,
+      message: 'Alternativny termin bol prijaty a rezervacia bola znovu odoslana.'
+    }
+  }
+
+  reservation.status = 'submitted'
+  reservation.needsInfoReason = null
+  reservation.userAlternativeResponse = {
+    decision: 'rejected',
+    reason: reason?.trim() || 'Pouzivatel odmietol navrhnuty alternativny termin.',
+    decidedAt: new Date().toISOString()
+  }
+  reservation.alternativeProposal = null
+
+  return {
+    code: 'ok',
+    reservation,
+    message: 'Alternativny termin bol odmietnuty a rezervacia bola vratena adminovi na schvalenie alebo zamietnutie.'
+  }
+}
+
+export const adminUpdateDemoReservationWorkflow = (
+  reservationId: string,
+  action: 'needs_info' | 'alternative_proposed' | 'completed',
+  payload?: {
+    reason?: string
+    alternativeStartTime?: string
+    alternativeEndTime?: string
+  }
+): DemoReservation | null => {
+  const reservation = DEMO_RESERVATIONS.find((item) => item.id === reservationId)
+  if (!reservation) {
+    return null
+  }
+
+  if (action === 'needs_info') {
+    if (!['submitted', 'alternative_proposed'].includes(reservation.status)) {
+      return reservation
+    }
+    reservation.status = 'needs_info'
+    reservation.needsInfoReason = payload?.reason?.trim() || 'Doplnte potrebne informacie k rezervacii.'
+    return reservation
+  }
+
+  if (action === 'alternative_proposed') {
+    if (!['submitted', 'needs_info'].includes(reservation.status)) {
+      return reservation
+    }
+
+    const startTime = payload?.alternativeStartTime
+    const endTime = payload?.alternativeEndTime
+    if (!startTime || !endTime) {
+      return reservation
+    }
+
+    reservation.status = 'alternative_proposed'
+    reservation.alternativeProposal = {
+      startTime,
+      endTime,
+      note: payload?.reason?.trim() || null
+    }
+    reservation.userAlternativeResponse = null
+    return reservation
+  }
+
+  if (action === 'completed') {
+    if (reservation.status !== 'approved') {
+      return reservation
+    }
+    reservation.status = 'completed'
+    reservation.completedAt = new Date().toISOString()
+    return reservation
   }
 
   return reservation
@@ -1193,6 +1533,35 @@ router.post('/:id/book', (req: Request, res: Response) => {
     }
 
     DEMO_RESERVATIONS.push(reservation)
+
+    appendAdminAuditLog({
+      actor: requestUser || {},
+      action: 'reservation.submit',
+      location: `POST /api/calendar/${slot.id}/book`,
+      entityType: 'reservation',
+      entityId: reservation.reservationCode,
+      summary: `Vytvorena rezervacia ID ${reservation.reservationCode}; termin: ${reservation.startTime} -> ${reservation.endTime}; technologie: ${reservation.selectedTechnologies.join(', ')}`,
+      newValues: {
+        status: reservation.status,
+        reservationCode: reservation.reservationCode,
+        reservationWhen: `${reservation.startTime} -> ${reservation.endTime}`,
+        reservationTechnologies: reservation.selectedTechnologies,
+        numberOfParticipants: reservation.numberOfParticipants,
+        createdAt: reservation.createdAt
+      }
+    })
+
+    appendDemoNotification({
+      type: 'reservation-submitted',
+      recipient: {
+        id: reservation.user?.id,
+        email: reservation.user?.email
+      },
+      reservationId: reservation.id,
+      reservationCode: reservation.reservationCode,
+      subject: `Prijatie ziadosti ${reservation.reservationCode}`,
+      message: 'Vasa rezervacia bola prijata a caka na schvalenie administratora.'
+    })
 
     return res.json({
       success: true,

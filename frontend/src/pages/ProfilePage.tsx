@@ -4,13 +4,19 @@ import apiClient from '@services/api'
 
 export default function ProfilePage() {
   const user = useAuthStore(state => state.user)
-  const [reservations, setReservations] = useState([])
+  const [reservations, setReservations] = useState<any[]>([])
+  const [notifications, setNotifications] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [expandedReservationId, setExpandedReservationId] = useState<string | null>(null)
+  const [actionMessage, setActionMessage] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [processingReservationId, setProcessingReservationId] = useState<string | null>(null)
 
   const statusClasses: Record<string, string> = {
     draft: 'bg-slate-100 text-slate-700',
     submitted: 'bg-amber-50 text-amber-700',
+    needs_info: 'bg-blue-50 text-blue-700',
+    alternative_proposed: 'bg-indigo-50 text-indigo-700',
     approved: 'bg-emerald-50 text-emerald-700',
     rejected: 'bg-rose-50 text-rose-700',
     cancelled: 'bg-slate-100 text-slate-500',
@@ -20,8 +26,12 @@ export default function ProfilePage() {
   useEffect(() => {
     const fetchReservations = async () => {
       try {
-        const response = await apiClient.get('/api/reservations/me')
-        setReservations(response.data.data || [])
+        const [reservationsResponse, notificationsResponse] = await Promise.all([
+          apiClient.get('/api/reservations/me'),
+          apiClient.get('/api/notifications/me')
+        ])
+        setReservations(reservationsResponse.data.data || [])
+        setNotifications(notificationsResponse.data.data || [])
       } catch (error) {
         console.error('Failed to fetch reservations')
       } finally {
@@ -55,6 +65,8 @@ export default function ProfilePage() {
     const map: Record<string, string> = {
       draft: 'Návrh',
       submitted: 'Odoslaná',
+      needs_info: 'Na doplnenie',
+      alternative_proposed: 'Navrhnutá alternatíva',
       approved: 'Schválená',
       rejected: 'Zamietnutá',
       cancelled: 'Zrušená',
@@ -62,6 +74,94 @@ export default function ProfilePage() {
     }
 
     return map[status] || status
+  }
+
+  const handleCancelReservation = async (reservationId: string) => {
+    const confirmed = window.confirm('Naozaj chcete zrušiť túto rezerváciu?')
+    if (!confirmed) {
+      return
+    }
+
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.delete(`/api/reservations/${reservationId}`)
+      const updated = response.data?.data
+
+      setReservations((prev: any[]) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage(response.data?.message || 'Rezervácia bola zrušená.')
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Zrušenie rezervácie zlyhalo.')
+    } finally {
+      setProcessingReservationId(null)
+    }
+  }
+
+  const handleDownloadIcs = async (reservationId: string, reservationCode?: string) => {
+    try {
+      const response = await apiClient.get(`/api/reservations/${reservationId}/ics`, {
+        responseType: 'blob'
+      })
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/calendar;charset=utf-8;' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `${reservationCode || reservationId}.ics`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      setActionError('Stiahnutie ICS pozvánky zlyhalo.')
+    }
+  }
+
+  const handleAcceptAlternative = async (reservationId: string) => {
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.post(`/api/reservations/${reservationId}/accept-alternative`)
+      const updated = response.data?.data
+
+      setReservations((prev) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage(response.data?.message || 'Alternatívny termín bol prijatý.')
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Prijatie alternatívy zlyhalo.')
+    } finally {
+      setProcessingReservationId(null)
+    }
+  }
+
+  const handleRejectAlternative = async (reservationId: string) => {
+    const reason = window.prompt('Voliteľná poznámka pre admina (prečo alternatívu odmietate):', '') || ''
+
+    try {
+      setProcessingReservationId(reservationId)
+      setActionError(null)
+      setActionMessage(null)
+
+      const response = await apiClient.post(`/api/reservations/${reservationId}/reject-alternative`, {
+        reason
+      })
+      const updated = response.data?.data
+
+      setReservations((prev) =>
+        prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
+      )
+      setActionMessage(response.data?.message || 'Alternatívny termín bol odmietnutý.')
+    } catch (error: any) {
+      setActionError(error?.response?.data?.error || 'Odmietnutie alternatívy zlyhalo.')
+    } finally {
+      setProcessingReservationId(null)
+    }
   }
 
   return (
@@ -101,6 +201,9 @@ export default function ProfilePage() {
           <p className="kira-eyebrow">Rezervácie</p>
           <h2 className="mt-2 text-3xl font-bold text-slate-950">Moje rezervácie</h2>
         </div>
+
+        {actionMessage && <div className="kira-alert-success">{actionMessage}</div>}
+        {actionError && <div className="kira-alert-error">{actionError}</div>}
 
         {loading ? (
           <div className="kira-alert-info">Načítavam rezervácie...</div>
@@ -169,8 +272,77 @@ export default function ProfilePage() {
                     {Array.isArray(res.linkedSlotIds) && res.linkedSlotIds.length > 0 && (
                       <p className="mt-2 text-sm text-slate-700"><strong>Prepojené sloty:</strong> {res.linkedSlotIds.join(', ')}</p>
                     )}
+
+                    {res.status === 'alternative_proposed' && res.alternativeProposal && (
+                      <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
+                        <p><strong>Navrhnutý alternatívny termín:</strong></p>
+                        <p className="mt-1">
+                          {formatDateTime(res.alternativeProposal.startTime)} - {formatDateTime(res.alternativeProposal.endTime)}
+                        </p>
+                        {res.alternativeProposal.note && (
+                          <p className="mt-1 text-indigo-800">Poznámka admina: {res.alternativeProposal.note}</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {res.status === 'alternative_proposed' && res.alternativeProposal && (
+                        <>
+                          <button
+                            className="kira-btn-primary px-4 py-2 text-sm"
+                            onClick={() => handleAcceptAlternative(res.id)}
+                            disabled={processingReservationId === res.id}
+                          >
+                            {processingReservationId === res.id ? 'Spracúvam...' : 'Prijať alternatívny termín'}
+                          </button>
+                          <button
+                            className="kira-btn-secondary px-4 py-2 text-sm"
+                            onClick={() => handleRejectAlternative(res.id)}
+                            disabled={processingReservationId === res.id}
+                          >
+                            {processingReservationId === res.id ? 'Spracúvam...' : 'Odmietnuť alternatívu'}
+                          </button>
+                        </>
+                      )}
+                      <button
+                        className="kira-btn-secondary px-4 py-2 text-sm"
+                        onClick={() => handleDownloadIcs(res.id, res.reservationCode)}
+                      >
+                        Stiahnuť ICS pozvánku
+                      </button>
+                      {!['cancelled', 'rejected', 'completed'].includes(res.status) && (
+                        <button
+                          className="kira-btn-danger px-4 py-2 text-sm"
+                          onClick={() => handleCancelReservation(res.id)}
+                          disabled={processingReservationId === res.id}
+                        >
+                          {processingReservationId === res.id ? 'Spracúvam...' : 'Zrušiť rezerváciu'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="kira-card space-y-4">
+        <div>
+          <p className="kira-eyebrow">Notifikácie</p>
+          <h2 className="mt-2 text-3xl font-bold text-slate-950">Simulované emaily</h2>
+        </div>
+
+        {notifications.length === 0 ? (
+          <p className="text-sm text-slate-600">Zatiaľ nemáte žiadne notifikácie.</p>
+        ) : (
+          <div className="space-y-3">
+            {notifications.slice(0, 8).map((notification) => (
+              <article key={notification.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="text-sm font-semibold text-slate-900">{notification.subject}</p>
+                <p className="mt-1 text-sm text-slate-700">{notification.message}</p>
+                <p className="mt-2 text-xs text-slate-500">{formatDateTime(notification.timestamp)}</p>
               </article>
             ))}
           </div>
