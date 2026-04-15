@@ -5,6 +5,7 @@ import apiClient from '@services/api'
 
 interface ReservationItem {
   id: string
+  reservationCode?: string
   status: 'submitted' | 'approved' | 'rejected' | string
   purpose?: string
   numberOfParticipants?: number
@@ -65,6 +66,10 @@ export default function AdminPage() {
   const [technologyActionError, setTechnologyActionError] = useState<string | null>(null)
   const [termActionMessage, setTermActionMessage] = useState<string | null>(null)
   const [termActionError, setTermActionError] = useState<string | null>(null)
+  const [logOnlyReservationDecisions, setLogOnlyReservationDecisions] = useState(false)
+  const [logReservationIdFilter, setLogReservationIdFilter] = useState('')
+  const [logFromTimeFilter, setLogFromTimeFilter] = useState('')
+  const [logToTimeFilter, setLogToTimeFilter] = useState('')
   const [technologySubmitting, setTechnologySubmitting] = useState(false)
   const [termSubmitting, setTermSubmitting] = useState(false)
   const [editingTechnologyName, setEditingTechnologyName] = useState<string | null>(null)
@@ -228,6 +233,58 @@ export default function AdminPage() {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
 
+  const getAuditActionLabel = (action: string) => {
+    if (action === 'reservation.approve') return 'Rezervácia akceptovaná'
+    if (action === 'reservation.reject') return 'Rezervácia zamietnutá'
+    if (action === 'reservation.reset') return 'Rezervácie resetované'
+    if (action === 'technology.create') return 'Technológia vytvorená'
+    if (action === 'technology.update') return 'Technológia upravená'
+    if (action === 'technology.delete') return 'Technológia odstránená'
+    if (action === 'slot.create') return 'Termín vytvorený'
+    if (action === 'slot.update') return 'Termín upravený'
+    if (action === 'slot.delete') return 'Termín odstránený'
+    return action
+  }
+
+  const filteredAuditLogs = auditLogs.filter((entry) => {
+    const isReservationDecisionAction =
+      entry.action === 'reservation.approve' || entry.action === 'reservation.reject'
+
+    if (logOnlyReservationDecisions && !isReservationDecisionAction) {
+      return false
+    }
+
+    const normalizedReservationIdFilter = logReservationIdFilter.trim().toLowerCase()
+    if (normalizedReservationIdFilter) {
+      const entityIdValue = (entry.entityId || '').toLowerCase()
+      const summaryValue = (entry.summary || '').toLowerCase()
+      if (
+        !entityIdValue.includes(normalizedReservationIdFilter) &&
+        !summaryValue.includes(normalizedReservationIdFilter)
+      ) {
+        return false
+      }
+    }
+
+    const entryTime = new Date(entry.timestamp).getTime()
+
+    if (logFromTimeFilter) {
+      const fromTime = new Date(logFromTimeFilter).getTime()
+      if (!Number.isNaN(fromTime) && entryTime < fromTime) {
+        return false
+      }
+    }
+
+    if (logToTimeFilter) {
+      const toTime = new Date(logToTimeFilter).getTime()
+      if (!Number.isNaN(toTime) && entryTime > toTime) {
+        return false
+      }
+    }
+
+    return true
+  })
+
   const toInputDate = (isoValue: string): string => {
     const date = new Date(isoValue)
     const year = date.getFullYear()
@@ -305,6 +362,7 @@ export default function AdminPage() {
         prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
       )
       setActionMessage('Rezervácia bola schválená.')
+      await fetchAdminData()
     } catch (error: any) {
       setActionError(error?.response?.data?.error || 'Schválenie rezervácie zlyhalo.')
     } finally {
@@ -329,6 +387,7 @@ export default function AdminPage() {
         prev.map((reservation) => (reservation.id === reservationId ? updated : reservation))
       )
       setActionMessage('Rezervácia bola zamietnutá.')
+      await fetchAdminData()
     } catch (error: any) {
       setActionError(error?.response?.data?.error || 'Zamietnutie rezervácie zlyhalo.')
     } finally {
@@ -733,6 +792,9 @@ export default function AdminPage() {
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className="text-lg font-bold text-slate-950">{res.user?.schoolName || 'Neznáma škola'}</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
+                          ID rezervácie: {res.reservationCode || res.id}
+                        </p>
                         <p className="text-sm text-slate-600">{res.purpose}</p>
                         {Array.isArray(res.selectedTechnologies) && res.selectedTechnologies.length > 0 && (
                           <p className="text-sm text-slate-600">Technológie: {res.selectedTechnologies.join(', ')}</p>
@@ -1384,11 +1446,51 @@ export default function AdminPage() {
       {activeTab === 'logs' && (
         <div className="kira-card space-y-6">
           <h2 className="mb-6 text-3xl font-bold text-slate-950">Audit log zmien</h2>
+          <div className="rounded-[1.25rem] border border-slate-200 bg-white p-4">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Rezervácia ID</span>
+                <input
+                  className="kira-input"
+                  placeholder="Napr. res-..."
+                  value={logReservationIdFilter}
+                  onChange={(event) => setLogReservationIdFilter(event.target.value)}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Od času</span>
+                <input
+                  type="datetime-local"
+                  className="kira-input"
+                  value={logFromTimeFilter}
+                  onChange={(event) => setLogFromTimeFilter(event.target.value)}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Do času</span>
+                <input
+                  type="datetime-local"
+                  className="kira-input"
+                  value={logToTimeFilter}
+                  onChange={(event) => setLogToTimeFilter(event.target.value)}
+                />
+              </label>
+              <label className="flex items-end gap-2 pb-2">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={logOnlyReservationDecisions}
+                  onChange={(event) => setLogOnlyReservationDecisions(event.target.checked)}
+                />
+                <span className="text-sm text-slate-700">Len schválenie/zamietnutie rezervácií</span>
+              </label>
+            </div>
+          </div>
           {loading ? (
             <div className="kira-alert-info">Načítavam...</div>
-          ) : auditLogs.length === 0 ? (
+          ) : filteredAuditLogs.length === 0 ? (
             <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-slate-50 p-6 text-slate-600">
-              Zatiaľ nie sú zaznamenané žiadne admin zmeny.
+              Nenašli sa logy podľa zadaných filtrov.
             </div>
           ) : (
             <div className="overflow-x-auto rounded-[1.5rem] border border-slate-200">
@@ -1404,13 +1506,13 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
-                  {auditLogs.map((entry) => (
+                  {filteredAuditLogs.map((entry) => (
                     <tr key={entry.id}>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {new Date(entry.timestamp).toLocaleString('sk-SK')}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{entry.actor?.email || 'Neznámy admin'}</td>
-                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-slate-900">{entry.action}</td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-slate-900">{getAuditActionLabel(entry.action)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-slate-500">{entry.location}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {entry.entityType}

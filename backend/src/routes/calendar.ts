@@ -75,6 +75,7 @@ export interface AdminAuditLogEntry {
 
 export interface DemoReservation {
   id: string
+  reservationCode: string
   slotId: string
   technology: string
   selectedTechnologies: string[]
@@ -280,6 +281,17 @@ const generateMockSlots = (daysAhead: number): CalendarSlot[] => {
 const MOCK_SLOTS: CalendarSlot[] = generateMockSlots(120)
 const DEMO_RESERVATIONS: DemoReservation[] = []
 const ADMIN_AUDIT_LOGS: AdminAuditLogEntry[] = []
+let reservationSequence = 1
+
+const generateReservationCode = (): string => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  const sequence = String(reservationSequence).padStart(4, '0')
+  reservationSequence += 1
+  return `KIRA-${year}${month}${day}-${sequence}`
+}
 
 export const appendAdminAuditLog = (
   input: Omit<AdminAuditLogEntry, 'id' | 'timestamp'>
@@ -1139,6 +1151,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
     const requestUser = getUserFromRequest(req)
     const reservation: DemoReservation = {
       id: `res-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      reservationCode: generateReservationCode(),
       slotId: slot.id,
       technology: slot.technology,
       selectedTechnologies,

@@ -171,15 +171,18 @@ app.post('/api/reservations/:id/approve', (req: Request, res: Response) => {
     })
   }
 
+  const reservationAuditId = updated.reservationCode || reservationId
+
   appendAdminAuditLog({
     actor: user,
     action: 'reservation.approve',
     location: `POST /api/reservations/${reservationId}/approve`,
     entityType: 'reservation',
-    entityId: reservationId,
-    summary: `Schvalena rezervacia ${reservationId}`,
+    entityId: reservationAuditId,
+    summary: `Akceptovana rezervacia ID ${reservationAuditId}`,
     newValues: {
       status: updated.status,
+      reservationCode: updated.reservationCode || null,
       approvalNotes: updated.approvalNotes || null
     }
   })
@@ -218,15 +221,18 @@ app.post('/api/reservations/:id/reject', (req: Request, res: Response) => {
     })
   }
 
+  const reservationAuditId = updated.reservationCode || reservationId
+
   appendAdminAuditLog({
     actor: user,
     action: 'reservation.reject',
     location: `POST /api/reservations/${reservationId}/reject`,
     entityType: 'reservation',
-    entityId: reservationId,
-    summary: `Zamietnuta rezervacia ${reservationId}`,
+    entityId: reservationAuditId,
+    summary: `Zamietnuta rezervacia ID ${reservationAuditId}`,
     newValues: {
       status: updated.status,
+      reservationCode: updated.reservationCode || null,
       rejectionReason: updated.rejectionReason || null
     }
   })
