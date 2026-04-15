@@ -1,5 +1,5 @@
 import apiClient from './api'
-import { User, AuthResponse } from '@types'
+import { User, AuthResponse } from '../types'
 
 export const authService = {
   register: async (

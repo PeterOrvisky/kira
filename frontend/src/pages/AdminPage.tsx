@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuthStore } from '@store/authStore'
 import { Navigate } from 'react-router-dom'
 import apiClient from '@services/api'
@@ -8,12 +8,13 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState('reservations')
   const [reservations, setReservations] = useState([])
   const [loading, setLoading] = useState(true)
-
-  if (user?.role !== 'admin') {
-    return <Navigate to="/" />
-  }
+  const isAdmin = user?.role === 'admin'
 
   useEffect(() => {
+    if (!isAdmin) {
+      return
+    }
+
     const fetchData = async () => {
       try {
         const response = await apiClient.get('/api/reservations')
@@ -26,22 +27,32 @@ export default function AdminPage() {
     }
 
     fetchData()
-  }, [])
+  }, [isAdmin])
+
+  if (!isAdmin) {
+    return <Navigate to="/" />
+  }
+
+  const pendingReservations = reservations.filter((r: any) => r.status === 'submitted')
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <h1 className="text-3xl font-bold mb-8">Admin Dashboard</h1>
+    <div className="space-y-8 pb-4">
+      <section className="kira-panel p-8 sm:p-10">
+        <p className="kira-eyebrow">Administration</p>
+        <h1 className="mt-3 text-4xl font-bold text-slate-950">Admin Dashboard</h1>
+        <p className="mt-3 max-w-2xl text-slate-600">Review reservations, manage technologies, and prepare reporting views.</p>
+      </section>
 
       {/* Navigation Tabs */}
-      <div className="flex gap-4 mb-8 border-b">
+      <div className="flex flex-wrap gap-3 rounded-[1.5rem] border border-slate-200 bg-white/70 p-3 shadow-sm">
         {['reservations', 'technologies', 'users', 'reports'].map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 font-semibold capitalize ${
+            className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${
               activeTab === tab
-                ? 'border-b-2 border-blue-600 text-blue-600'
-                : 'text-gray-600'
+                ? 'bg-teal-700 text-white shadow-lg shadow-teal-700/20'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
             {tab}
@@ -51,26 +62,27 @@ export default function AdminPage() {
 
       {/* Content */}
       {activeTab === 'reservations' && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-2xl font-bold mb-6">Pending Reservations</h2>
+        <div className="kira-card space-y-6">
+          <h2 className="text-3xl font-bold text-slate-950">Pending Reservations</h2>
           {loading ? (
-            <p className="text-gray-600">Loading...</p>
+            <div className="kira-alert-info">Loading...</div>
           ) : (
             <div className="space-y-4">
-              {reservations.filter((r: any) => r.status === 'submitted').length === 0 ? (
-                <p className="text-gray-600">No pending reservations</p>
+              {pendingReservations.length === 0 ? (
+                <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-slate-50 p-6 text-slate-600">No pending reservations</div>
               ) : (
-                reservations.filter((r: any) => r.status === 'submitted').map((res: any) => (
-                  <div key={res.id} className="border p-4 rounded-lg hover:shadow">
-                    <div className="flex justify-between items-start mb-2">
+                pendingReservations.map((res: any) => (
+                  <div key={res.id} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
-                        <p className="font-bold">{res.user?.schoolName || 'Unknown School'}</p>\n                        <p className="text-gray-600 text-sm">{res.purpose}</p>
+                        <p className="text-lg font-bold text-slate-950">{res.user?.schoolName || 'Unknown School'}</p>
+                        <p className="text-sm text-slate-600">{res.purpose}</p>
                       </div>
                       <div className="flex gap-2">
-                        <button className="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700 text-sm">
+                        <button className="kira-btn-primary px-4 py-2 text-sm">
                           Approve
                         </button>
-                        <button className="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700 text-sm">
+                        <button className="kira-btn-danger px-4 py-2 text-sm">
                           Reject
                         </button>
                       </div>
@@ -84,27 +96,27 @@ export default function AdminPage() {
       )}
 
       {activeTab === 'technologies' && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-2xl font-bold mb-6">Technologies Management</h2>
-          <div className="text-center py-12 text-gray-600">
+        <div className="kira-card">
+          <h2 className="mb-6 text-3xl font-bold text-slate-950">Technologies Management</h2>
+          <div className="py-12 text-center text-slate-600">
             <p>Technologies management interface coming soon</p>
           </div>
         </div>
       )}
 
       {activeTab === 'users' && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-2xl font-bold mb-6">Users Management</h2>
-          <div className="text-center py-12 text-gray-600">
+        <div className="kira-card">
+          <h2 className="mb-6 text-3xl font-bold text-slate-950">Users Management</h2>
+          <div className="py-12 text-center text-slate-600">
             <p>Users management interface coming soon</p>
           </div>
         </div>
       )}
 
       {activeTab === 'reports' && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-2xl font-bold mb-6">Reports & Analytics</h2>
-          <div className="text-center py-12 text-gray-600">
+        <div className="kira-card">
+          <h2 className="mb-6 text-3xl font-bold text-slate-950">Reports & Analytics</h2>
+          <div className="py-12 text-center text-slate-600">
             <p>Reports interface coming soon</p>
           </div>
         </div>

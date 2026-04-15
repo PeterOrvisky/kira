@@ -69,20 +69,24 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="bg-white rounded-lg shadow p-8">
-        <h1 className="text-3xl font-bold mb-6">Register Your School</h1>
+    <div className="mx-auto max-w-4xl">
+      <div className="kira-panel overflow-hidden p-8 sm:p-10">
+        <div className="space-y-3">
+          <p className="kira-eyebrow">New school account</p>
+          <h1 className="text-4xl font-bold text-slate-950">Register Your School</h1>
+          <p className="max-w-2xl text-slate-600">Create an account for the school coordinator, confirm consent, and start booking workshops.</p>
+        </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded mb-6">
+          <div className="kira-alert-error mt-6">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           {/* Personal Information */}
-          <fieldset>
-            <legend className="text-xl font-bold mb-4 block">Personal Information</legend>
+          <fieldset className="kira-card-soft space-y-4 border-0 p-6">
+            <legend className="kira-tag mb-2">Personal Information</legend>
             <div className="grid grid-cols-2 gap-4">
               <input
                 type="text"
@@ -91,7 +95,7 @@ export default function RegisterPage() {
                 value={formData.firstName}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
               <input
                 type="text"
@@ -100,7 +104,7 @@ export default function RegisterPage() {
                 value={formData.lastName}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
             </div>
             <input
@@ -110,13 +114,13 @@ export default function RegisterPage() {
               value={formData.email}
               onChange={handleChange}
               required
-              className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 mt-4"
+              className="kira-input mt-4"
             />
           </fieldset>
 
           {/* School Information */}
-          <fieldset>
-            <legend className="text-xl font-bold mb-4 block">School Information</legend>
+          <fieldset className="kira-card-soft space-y-4 border-0 p-6">
+            <legend className="kira-tag mb-2">School Information</legend>
             <div className="space-y-4">
               <input
                 type="text"
@@ -125,7 +129,7 @@ export default function RegisterPage() {
                 value={formData.schoolName}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
               <div className="grid grid-cols-2 gap-4">
                 <input
@@ -135,7 +139,7 @@ export default function RegisterPage() {
                   value={formData.schoolCity}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-input"
                 />
                 <input
                   type="text"
@@ -143,7 +147,7 @@ export default function RegisterPage() {
                   placeholder="School ID (ICO)"
                   value={formData.schoolIco}
                   onChange={handleChange}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-input"
                 />
               </div>
               <input
@@ -152,14 +156,14 @@ export default function RegisterPage() {
                 placeholder="School Address"
                 value={formData.schoolAddress}
                 onChange={handleChange}
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
             </div>
           </fieldset>
 
           {/* Contact Information */}
-          <fieldset>
-            <legend className="text-xl font-bold mb-4 block">Contact Person</legend>
+          <fieldset className="kira-card-soft space-y-4 border-0 p-6">
+            <legend className="kira-tag mb-2">Contact Person</legend>
             <div className="grid grid-cols-2 gap-4">
               <input
                 type="text"
@@ -168,7 +172,7 @@ export default function RegisterPage() {
                 value={formData.contactPerson}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
               <input
                 type="tel"
@@ -177,14 +181,14 @@ export default function RegisterPage() {
                 value={formData.contactPhone}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
             </div>
           </fieldset>
 
           {/* Password */}
-          <fieldset>
-            <legend className="text-xl font-bold mb-4 block">Password</legend>
+          <fieldset className="kira-card-soft space-y-4 border-0 p-6">
+            <legend className="kira-tag mb-2">Password</legend>
             <div className="grid grid-cols-2 gap-4">
               <input
                 type="password"
@@ -193,7 +197,7 @@ export default function RegisterPage() {
                 value={formData.password}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
               <input
                 type="password"
@@ -202,7 +206,7 @@ export default function RegisterPage() {
                 value={formData.confirmPassword}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="kira-input"
               />
             </div>
           </fieldset>
@@ -216,7 +220,7 @@ export default function RegisterPage() {
               onChange={(e) => setGdprAccepted(e.target.checked)}
               className="mt-1"
             />
-            <label htmlFor="gdpr" className="text-sm text-gray-700">
+            <label htmlFor="gdpr" className="text-sm text-slate-700">
               I agree to the processing of my personal data in accordance with GDPR regulations and the KIRA privacy policy.
             </label>
           </div>
@@ -225,15 +229,15 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50"
+            className="kira-btn-primary w-full"
           >
             {loading ? 'Creating Account...' : 'Register'}
           </button>
         </form>
 
-        <p className="text-center mt-6 text-gray-600">
+        <p className="mt-6 text-center text-slate-600">
           Already have an account?{' '}
-          <Link to="/login" className="text-blue-600 hover:underline">
+          <Link to="/login" className="font-semibold text-teal-700 hover:text-teal-800">
             Sign In
           </Link>
         </p>

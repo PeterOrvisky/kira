@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiClient from '@services/api'
 
@@ -144,18 +144,21 @@ export default function ReservationWizardPage() {
   const isPublicEvent = formData.eventType === 'public'
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="bg-white rounded-lg shadow p-8">
-        <h1 className="text-3xl font-bold mb-8">Create Reservation</h1>
-        <p className="text-gray-600 mb-6">
+    <div className="mx-auto max-w-4xl">
+      <div className="kira-panel p-8 sm:p-10">
+        <div className="space-y-3">
+          <p className="kira-eyebrow">Reservation wizard</p>
+          <h1 className="text-4xl font-bold text-slate-950">Create Reservation</h1>
+          <p className="text-slate-600">
           Vybrana technologia: <strong>{technology}</strong>
-        </p>
+          </p>
+        </div>
 
         {/* Progress Indicator */}
-        <div className="mb-8 flex justify-between">
+        <div className="mb-8 mt-8 flex justify-between gap-3">
           {[1, 2, 3].map(s => (
-            <div key={s} className={`flex-1 text-center pb-2 border-b-2 ${
-              step >= s ? 'border-blue-600 text-blue-600' : 'border-gray-300 text-gray-600'
+            <div key={s} className={`flex-1 rounded-full border px-4 py-2 text-center text-sm font-semibold ${
+              step >= s ? 'border-teal-200 bg-teal-50 text-teal-800' : 'border-slate-200 bg-slate-50 text-slate-500'
             }`}>
               Step {s}
             </div>
@@ -167,7 +170,7 @@ export default function ReservationWizardPage() {
           {step === 1 && (
             <>
               <div>
-                <label className="block font-bold mb-2">Number of Participants</label>
+                <label className="kira-label mb-2">Number of Participants</label>
                 <input
                   type="number"
                   name="numberOfParticipants"
@@ -175,12 +178,12 @@ export default function ReservationWizardPage() {
                   onChange={handleTextChange}
                   required
                   min="1"
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-input"
                 />
               </div>
 
               <div>
-                <label className="block font-bold mb-2">Reservation Length (days)</label>
+                <label className="kira-label mb-2">Reservation Length (days)</label>
                 <input
                   type="number"
                   name="reservationDays"
@@ -188,31 +191,31 @@ export default function ReservationWizardPage() {
                   onChange={handleTextChange}
                   required
                   min="1"
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-input"
                 />
-                <p className="text-sm text-gray-600 mt-2">
+                <p className="kira-help mt-2">
                   Minimum je 1 den (vynimka), preferovane su 2+ dnove akcie.
                 </p>
                 {oneDayException && (
-                  <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mt-2">
+                  <p className="kira-alert-info mt-2">
                     Jednodenna rezervacia je povolena, ale berie sa ako vynimka.
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block font-bold mb-2">Event Type</label>
+                <label className="kira-label mb-2">Event Type</label>
                 <select
                   name="eventType"
                   value={formData.eventType}
                   onChange={handleTextChange}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-select"
                 >
                   <option value="school">School workshop</option>
                   <option value="public">Public / festival event</option>
                 </select>
                 {isPublicEvent && (
-                  <p className="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded p-2 mt-2">
+                  <p className="kira-alert-info mt-2">
                     Pri verejnych podujatiach je interaktivny kontakt urceny najma pre VR/AR.
                     Ostatne technologie su vacsinou v prezentacnom rezime.
                   </p>
@@ -225,30 +228,30 @@ export default function ReservationWizardPage() {
           {step === 2 && (
             <>
               <div>
-                <label className="block font-bold mb-2">Purpose of Visit</label>
+                <label className="kira-label mb-2">Purpose of Visit</label>
                 <textarea
                   name="purpose"
                   value={formData.purpose}
                   onChange={handleTextChange}
                   required
                   rows={4}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-textarea"
                 />
               </div>
 
               <div>
-                <label className="block font-bold mb-2">Requested First-Day Arrival</label>
+                <label className="kira-label mb-2">Requested First-Day Arrival</label>
                 <input
                   type="time"
                   name="requestedArrivalTime"
                   value={formData.requestedArrivalTime}
                   onChange={handleTextChange}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-input"
                 />
-                <p className="text-sm text-gray-600 mt-2">Predpokladany prichod je od 10:00.</p>
+                <p className="kira-help mt-2">Predpokladany prichod je od 10:00.</p>
               </div>
 
-              <div className="flex items-start gap-3 rounded border border-gray-200 bg-gray-50 p-3">
+              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <input
                   id="withinTtsk"
                   type="checkbox"
@@ -257,60 +260,62 @@ export default function ReservationWizardPage() {
                   onChange={handleCheckboxChange}
                   className="mt-1"
                 />
-                <label htmlFor="withinTtsk" className="text-sm text-gray-700">
+                <label htmlFor="withinTtsk" className="text-sm text-slate-700">
                   Potvrdzujem, ze vyjazd je v ramci TTSK.
                 </label>
               </div>
 
               <div>
-                <label className="block font-bold mb-2">Additional Notes</label>
+                <label className="kira-label mb-2">Additional Notes</label>
                 <textarea
                   name="additionalNotes"
                   value={formData.additionalNotes}
                   onChange={handleTextChange}
                   rows={3}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-textarea"
                 />
               </div>
 
               <div>
-                <label className="block font-bold mb-2">Material Requirements</label>
+                <label className="kira-label mb-2">Material Requirements</label>
                 <textarea
                   name="materialRequirements"
                   value={formData.materialRequirements}
                   onChange={handleTextChange}
                   rows={3}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="kira-textarea"
                 />
-                <p className="text-sm text-gray-600 mt-2">Priprava techniky je planovana do 1 hodiny (zvycajne cez vikend).</p>
+                <p className="kira-help mt-2">Priprava techniky je planovana do 1 hodiny (zvycajne cez vikend).</p>
               </div>
             </>
           )}
 
           {/* Step 3: Review */}
           {step === 3 && (
-            <div className="space-y-4 bg-gray-50 p-4 rounded">
-              <h3 className="font-bold text-lg mb-4">Review Your Reservation</h3>
-              <p><strong>Technology:</strong> {technology}</p>
-              <p><strong>Participants:</strong> {formData.numberOfParticipants}</p>
-              <p><strong>Reservation Length:</strong> {formData.reservationDays} day(s)</p>
-              <p><strong>Event Type:</strong> {formData.eventType === 'school' ? 'School workshop' : 'Public / festival event'}</p>
-              <p><strong>First-day Arrival:</strong> {formData.requestedArrivalTime}</p>
-              <p><strong>Region:</strong> {formData.withinTtsk ? 'TTSK' : 'Outside TTSK'}</p>
-              <p><strong>Purpose:</strong> {formData.purpose}</p>
+            <div className="space-y-4 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-5">
+              <h3 className="text-2xl font-bold text-slate-950">Review Your Reservation</h3>
+              <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
+                <p><strong>Technology:</strong> {technology}</p>
+                <p><strong>Participants:</strong> {formData.numberOfParticipants}</p>
+                <p><strong>Reservation Length:</strong> {formData.reservationDays} day(s)</p>
+                <p><strong>Event Type:</strong> {formData.eventType === 'school' ? 'School workshop' : 'Public / festival event'}</p>
+                <p><strong>First-day Arrival:</strong> {formData.requestedArrivalTime}</p>
+                <p><strong>Region:</strong> {formData.withinTtsk ? 'TTSK' : 'Outside TTSK'}</p>
+              </div>
+              <p className="text-sm text-slate-700"><strong>Purpose:</strong> {formData.purpose}</p>
 
               {isPublicEvent && (
-                <p className="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded p-2">
+                <p className="kira-alert-info">
                   Poznamka pre verejnost: VR/AR moze byt interaktivne, ostatne technologie su typicky prezentacne.
                 </p>
               )}
 
-              <p className="text-sm text-gray-600 mt-4">Click Submit to send your reservation for admin approval.</p>
+              <p className="kira-help mt-4">Click Submit to send your reservation for admin approval.</p>
             </div>
           )}
 
           {error && (
-            <div className="rounded border border-red-200 bg-red-50 p-3 text-red-700 text-sm">
+            <div className="kira-alert-error text-sm">
               {error}
             </div>
           )}
@@ -321,7 +326,7 @@ export default function ReservationWizardPage() {
               type="button"
               onClick={() => setStep(Math.max(1, step - 1))}
               disabled={step === 1}
-              className="px-6 py-2 border rounded-lg disabled:opacity-50"
+              className="kira-btn-secondary px-6 py-2"
             >
               Back
             </button>
@@ -330,7 +335,7 @@ export default function ReservationWizardPage() {
               <button
                 type="button"
                 onClick={goToNextStep}
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                className="kira-btn-primary px-6 py-2"
               >
                 Next
               </button>
@@ -338,7 +343,7 @@ export default function ReservationWizardPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+                className="kira-btn-primary bg-emerald-600 px-6 py-2 hover:bg-emerald-700"
               >
                 {loading ? 'Submitting...' : 'Submit Reservation'}
               </button>

@@ -49,19 +49,22 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto">
-      <div className="bg-white rounded-lg shadow p-8">
-        <h1 className="text-3xl font-bold mb-6">Reset Password</h1>
+    <div className="mx-auto max-w-lg">
+      <div className="kira-panel p-8 sm:p-10">
+        <div className="space-y-3">
+          <p className="kira-eyebrow">Account recovery</p>
+          <h1 className="text-4xl font-bold text-slate-950">Reset Password</h1>
+        </div>
 
         {success ? (
-          <div className="bg-green-50 border border-green-200 text-green-700 p-4 rounded text-center">
+          <div className="kira-alert-success mt-6 text-center">
             <p className="font-bold">Password Reset Successful!</p>
             <p>Redirecting to login...</p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded">
+              <div className="kira-alert-error">
                 {error}
               </div>
             )}
@@ -73,7 +76,7 @@ export default function ResetPasswordPage() {
               value={formData.password}
               onChange={handleChange}
               required
-              className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="kira-input"
             />
 
             <input
@@ -83,13 +86,13 @@ export default function ResetPasswordPage() {
               value={formData.confirmPassword}
               onChange={handleChange}
               required
-              className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="kira-input"
             />
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50"
+              className="kira-btn-primary w-full"
             >
               {loading ? 'Resetting...' : 'Reset Password'}
             </button>

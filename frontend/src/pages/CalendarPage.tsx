@@ -165,29 +165,30 @@ export default function CalendarPage() {
   const monthName = selectedDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-4xl font-bold text-gray-900">Workshop Calendar</h1>
-        <p className="text-gray-600 mt-2">Browse and book available STEM workshops</p>
-      </div>
+    <div className="space-y-8 pb-4">
+      <section className="kira-panel p-8 sm:p-10">
+        <p className="kira-eyebrow">Availability overview</p>
+        <h1 className="mt-3 text-4xl font-bold text-slate-950">Workshop Calendar</h1>
+        <p className="mt-3 max-w-2xl text-slate-600">Browse and book available STEM workshops with a month view, filters, and live slot details.</p>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="kira-main-grid">
         {/* Calendar Section */}
         <div className="lg:col-span-2 space-y-6">
           {/* Month Header */}
-          <div className="bg-white rounded-lg shadow-md p-6">
+          <div className="kira-card">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold text-gray-900">{monthName}</h2>
+              <h2 className="text-3xl font-bold text-slate-950">{monthName}</h2>
               <div className="flex gap-2">
                 <button
                   onClick={handlePrevMonth}
-                  className="px-4 py-2 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 rounded-lg font-semibold transition"
+                  className="kira-btn-secondary px-4 py-2"
                 >
                   ← Previous
                 </button>
                 <button
                   onClick={handleNextMonth}
-                  className="px-4 py-2 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 rounded-lg font-semibold transition"
+                  className="kira-btn-secondary px-4 py-2"
                 >
                   Next →
                 </button>
@@ -195,15 +196,15 @@ export default function CalendarPage() {
             </div>
 
             {loading ? (
-              <div className="text-center py-12">
-                <p className="text-gray-600">Loading calendar...</p>
+              <div className="py-12 text-center">
+                <p className="text-slate-600">Loading calendar...</p>
               </div>
             ) : (
               <>
                 {/* Day Headers */}
                 <div className="grid grid-cols-7 gap-2 mb-4">
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                    <div key={day} className="text-center font-semibold text-gray-700 py-2">
+                    <div key={day} className="py-2 text-center font-semibold text-slate-600">
                       {day}
                     </div>
                   ))}
@@ -222,12 +223,12 @@ export default function CalendarPage() {
                         onClick={() => handleDateClick(day)}
                         className={`aspect-square rounded-lg font-semibold transition flex flex-col items-center justify-center text-sm
                           ${day === null
-                            ? 'bg-gray-50 cursor-default'
+                            ? 'cursor-default bg-slate-50'
                             : isSelected
-                              ? 'bg-cyan-600 text-white'
+                              ? 'bg-teal-700 text-white shadow-lg shadow-teal-700/20'
                               : hasSlots
-                                ? 'bg-cyan-50 text-cyan-900 hover:bg-cyan-100 cursor-pointer border border-cyan-200'
-                                : 'bg-gray-50 text-gray-600 hover:bg-gray-100 cursor-pointer'
+                                ? 'cursor-pointer border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
+                                : 'cursor-pointer bg-slate-50 text-slate-600 hover:bg-slate-100'
                           }
                         `}
                       >
@@ -249,38 +250,38 @@ export default function CalendarPage() {
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Legend */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h3 className="font-bold text-lg mb-4 text-gray-900">Legend</h3>
+            <div className="kira-card">
+              <h3 className="mb-4 text-2xl font-bold text-slate-950">Legend</h3>
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 bg-green-400 rounded"></div>
-                <span className="text-sm text-gray-700">Available</span>
+                  <span className="text-sm text-slate-700">Available</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 bg-yellow-400 rounded"></div>
-                <span className="text-sm text-gray-700">Partially Booked</span>
+                  <span className="text-sm text-slate-700">Partially Booked</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 bg-red-400 rounded"></div>
-                <span className="text-sm text-gray-700">Full</span>
+                  <span className="text-sm text-slate-700">Full</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="w-4 h-4 bg-gray-300 rounded"></div>
-                <span className="text-sm text-gray-700">Blocked</span>
+                  <span className="text-sm text-slate-700">Blocked</span>
               </div>
             </div>
           </div>
 
           {/* Technology Filter */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h3 className="font-bold text-lg mb-4 text-gray-900">Filter by Technology</h3>
+            <div className="kira-card">
+              <h3 className="mb-4 text-2xl font-bold text-slate-950">Filter by Technology</h3>
             <div className="space-y-2">
               <button
                 onClick={() => setSelectedTechnology('')}
                 className={`w-full px-4 py-2 rounded-lg text-left transition ${
                   selectedTechnology === ''
-                    ? 'bg-cyan-600 text-white'
-                    : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 All Technologies
@@ -291,8 +292,8 @@ export default function CalendarPage() {
                   onClick={() => setSelectedTechnology(tech)}
                   className={`w-full px-4 py-2 rounded-lg text-left transition ${
                     selectedTechnology === tech
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   {tech}
@@ -303,26 +304,26 @@ export default function CalendarPage() {
 
           {/* Booking Rules */}
           {businessRules && (
-            <div className="bg-blue-50 rounded-lg border border-blue-100 p-6">
-              <h3 className="font-bold text-lg mb-4 text-gray-900">Booking Rules</h3>
-              <ul className="text-sm text-gray-700 space-y-2">
+              <div className="kira-card-soft">
+                <h3 className="mb-4 text-2xl font-bold text-slate-950">Booking Rules</h3>
+                <ul className="space-y-2 text-sm text-slate-700">
                 <li>Minimum length: {businessRules.minDays} day(s)</li>
                 <li>Preferred length: {businessRules.preferredMinDays}+ days</li>
                 <li>Transport region: {businessRules.transportRegion}</li>
                 <li>First-day arrival: from {businessRules.firstDayArrivalNotBeforeHour}:00</li>
                 <li>Trailer setup: up to {businessRules.trailerSetupHoursMax} hour</li>
               </ul>
-              <p className="text-xs text-gray-600 mt-4">{businessRules.oneDayExceptionNote}</p>
-              <p className="text-xs text-gray-600 mt-2">{businessRules.publicEventNote}</p>
+                <p className="mt-4 text-xs text-slate-600">{businessRules.oneDayExceptionNote}</p>
+                <p className="mt-2 text-xs text-slate-600">{businessRules.publicEventNote}</p>
             </div>
           )}
         </div>
       </div>
 
       {/* Slots for Selected Date */}
-      <div className="bg-white rounded-lg shadow-md p-6">
+        <div className="kira-card">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">
+            <h2 className="text-3xl font-bold text-slate-950">
             {selectedDate.toLocaleDateString('en-US', {
               weekday: 'long',
               year: 'numeric',
@@ -350,21 +351,21 @@ export default function CalendarPage() {
               return (
                 <div
                   key={slot.id}
-                  className={`rounded-lg border-2 p-4 transition ${
+                  className={`rounded-[1.5rem] border-2 p-5 transition ${
                     isAvailable
-                      ? 'border-green-200 bg-green-50'
-                      : 'border-red-200 bg-red-50'
+                      ? 'border-emerald-200 bg-emerald-50/70'
+                      : 'border-rose-200 bg-rose-50/70'
                   }`}
                 >
                   <div className="flex justify-between items-start mb-3">
                     <div>
-                      <h3 className="font-bold text-lg text-gray-900">{slot.technology}</h3>
-                      <p className="text-sm text-gray-600 mt-1">
+                      <h3 className="text-2xl font-bold text-slate-950">{slot.technology}</h3>
+                      <p className="mt-1 text-sm text-slate-600">
                         {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
                       </p>
                     </div>
                     <div
-                      className={`px-3 py-1 rounded-full text-white text-sm font-semibold ${getStatusColor(
+                      className={`px-3 py-1 rounded-full text-sm font-semibold text-white ${getStatusColor(
                         slot.status,
                         slot.bookedCount,
                         slot.capacity
@@ -376,12 +377,12 @@ export default function CalendarPage() {
 
                   <div className="mb-4">
                     <div className="flex justify-between items-center text-sm mb-2">
-                      <span className="text-gray-600">Capacity</span>
-                      <span className="font-semibold text-gray-900">
+                      <span className="text-slate-600">Capacity</span>
+                      <span className="font-semibold text-slate-900">
                         {slot.bookedCount} / {slot.capacity}
                       </span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div className="h-2 w-full rounded-full bg-slate-200">
                       <div
                         className={`h-full rounded-full ${
                           availableSpaces > 0 ? 'bg-cyan-600' : 'bg-red-500'
@@ -396,14 +397,14 @@ export default function CalendarPage() {
                   {isAvailable ? (
                     <button
                       onClick={() => handleSlotBook(slot)}
-                      className="w-full px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg font-semibold transition"
+                      className="kira-btn-primary w-full px-4 py-2"
                     >
                       {isAuthenticated ? 'Book Now' : 'Sign in to Book'}
                     </button>
                   ) : (
                     <button
                       disabled
-                      className="w-full px-4 py-2 bg-gray-300 text-gray-600 rounded-lg font-semibold cursor-not-allowed"
+                      className="w-full rounded-full bg-slate-200 px-4 py-2 font-semibold text-slate-500 cursor-not-allowed"
                     >
                       Fully Booked
                     </button>

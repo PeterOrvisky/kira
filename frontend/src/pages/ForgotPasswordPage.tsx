@@ -24,19 +24,23 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto">
-      <div className="bg-white rounded-lg shadow p-8">
-        <h1 className="text-3xl font-bold mb-6">Forgot Password</h1>
+    <div className="mx-auto max-w-lg">
+      <div className="kira-panel p-8 sm:p-10">
+        <div className="space-y-3">
+          <p className="kira-eyebrow">Password recovery</p>
+          <h1 className="text-4xl font-bold text-slate-950">Forgot Password</h1>
+          <p className="text-slate-600">We will send a reset link to the email address tied to your account.</p>
+        </div>
 
         {success ? (
-          <div className="bg-green-50 border border-green-200 text-green-700 p-4 rounded text-center">
-            <p className="font-bold mb-2">Check Your Email</p>
+          <div className="kira-alert-success mt-6 text-center">
+            <p className="mb-2 font-bold">Check Your Email</p>
             <p>A password reset link has been sent to {email}</p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded">
+              <div className="kira-alert-error">
                 {error}
               </div>
             )}
@@ -47,21 +51,21 @@ export default function ForgotPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="kira-input"
             />
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50"
+              className="kira-btn-primary w-full"
             >
               {loading ? 'Sending...' : 'Send Reset Link'}
             </button>
           </form>
         )}
 
-        <p className="text-center mt-4 text-sm text-gray-600">
-          <Link to="/login" className="text-blue-600 hover:underline">Back to Login</Link>
+        <p className="mt-6 text-center text-sm text-slate-600">
+          <Link to="/login" className="font-semibold text-teal-700 hover:text-teal-800">Back to Login</Link>
         </p>
       </div>
     </div>
