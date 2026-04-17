@@ -1,9 +1,11 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import apiClient from '@services/api'
+import { useAuthStore } from '@store/authStore'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
+  const setAuth = useAuthStore((state) => state.setAuth)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [gdprAccepted, setGdprAccepted] = useState(false)
@@ -48,15 +50,28 @@ export default function RegisterPage() {
         gdprConsent: gdprAccepted
       })
 
-      // Store in session
-      sessionStorage.setItem('registrationEmail', response.data.email)
-
       const verificationToken = response.data.verificationToken as string | undefined
 
       if (verificationToken) {
-        navigate(`/verify-email?token=${encodeURIComponent(verificationToken)}`)
+        try {
+          await apiClient.post('/api/auth/verify-email', { token: verificationToken })
+          const loginResponse = await apiClient.post('/api/auth/login', {
+            email: registerData.email,
+            password: registerData.password
+          })
+
+          const { token, user } = loginResponse.data
+          localStorage.setItem('token', token)
+          localStorage.setItem('user', JSON.stringify(user))
+          setAuth(user, token)
+          navigate(user.role === 'admin' ? '/admin' : '/profile')
+        } catch {
+          navigate(`/verify-email?token=${encodeURIComponent(verificationToken)}`)
+        }
         return
       }
+
+      sessionStorage.setItem('registrationEmail', response.data.email)
       
       navigate('/verify-email', {
         state: { email: response.data.email }

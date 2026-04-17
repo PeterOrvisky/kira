@@ -31,6 +31,7 @@ interface BookingPayload {
   reservationDays: number
   eventType?: EventType
   requestedArrivalTime?: string
+  truckArrivalAddress?: string
   withinTtsk?: boolean
   selectedTechnologies?: string[]
   purpose?: string
@@ -94,6 +95,7 @@ export interface DemoReservation {
   reservationDays: number
   eventType: EventType
   requestedArrivalTime: string
+  truckArrivalAddress?: string | null
   withinTtsk: boolean
   publicAccessMode: PublicAccessMode | null
   purpose?: string | null
@@ -488,6 +490,7 @@ export const updateDemoReservationByUser = (
     purpose?: string
     additionalNotes?: string
     materialRequirements?: string
+    truckArrivalAddress?: string
     numberOfParticipants?: number
   }
 ): DemoReservation | null => {
@@ -517,6 +520,9 @@ export const updateDemoReservationByUser = (
   }
   if (payload?.materialRequirements !== undefined) {
     reservation.materialRequirements = payload.materialRequirements.trim() || null
+  }
+  if (payload?.truckArrivalAddress !== undefined) {
+    reservation.truckArrivalAddress = payload.truckArrivalAddress.trim() || null
   }
 
   if (payload?.numberOfParticipants !== undefined) {
@@ -1354,6 +1360,8 @@ router.post('/:id/book', (req: Request, res: Response) => {
     const reservationDays = Number(payload.reservationDays)
     const eventType: EventType = payload.eventType || 'school'
     const requestedArrivalTime = payload.requestedArrivalTime || '10:00'
+    const truckArrivalAddress =
+      typeof payload.truckArrivalAddress === 'string' ? payload.truckArrivalAddress.trim() : ''
     const withinTtsk = payload.withinTtsk === true
 
     const slot = MOCK_SLOTS.find((item) => item.id === id)
@@ -1433,6 +1441,13 @@ router.post('/:id/book', (req: Request, res: Response) => {
       return res.status(400).json({
         success: false,
         message: `Prichod v prvy den ma byt od ${BOOKING_RULES.firstDayArrivalNotBeforeHour}:00.`
+      })
+    }
+
+    if (!truckArrivalAddress) {
+      return res.status(400).json({
+        success: false,
+        message: 'Adresa prichodu kamiona je povinna.'
       })
     }
 
@@ -1516,6 +1531,7 @@ router.post('/:id/book', (req: Request, res: Response) => {
       reservationDays,
       eventType,
       requestedArrivalTime,
+      truckArrivalAddress,
       withinTtsk,
       publicAccessMode,
       purpose: payload.purpose || null,

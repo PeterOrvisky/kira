@@ -434,6 +434,8 @@ app.patch('/api/reservations/:id', (req: Request, res: Response) => {
       typeof req.body?.additionalNotes === 'string' ? req.body.additionalNotes : undefined,
     materialRequirements:
       typeof req.body?.materialRequirements === 'string' ? req.body.materialRequirements : undefined,
+    truckArrivalAddress:
+      typeof req.body?.truckArrivalAddress === 'string' ? req.body.truckArrivalAddress : undefined,
     numberOfParticipants:
       typeof req.body?.numberOfParticipants === 'number'
         ? req.body.numberOfParticipants

@@ -1,5 +1,7 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { useEffect } from 'react'
 import { AuthProvider } from './services/authContext'
+import { useAuthStore } from './store/authStore'
 import './styles/globals.css'
 
 // Proper Pages
@@ -19,6 +21,12 @@ import Navigation from './components/Navigation'
 import Footer from './components/Footer'
 
 function App() {
+  const loadAuthFromSession = useAuthStore((state) => state.loadAuthFromSession)
+
+  useEffect(() => {
+    loadAuthFromSession()
+  }, [loadAuthFromSession])
+
   return (
     <Router>
       <AuthProvider>

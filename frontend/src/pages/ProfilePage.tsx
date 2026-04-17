@@ -256,6 +256,7 @@ export default function ProfilePage() {
                       <p><strong>Dĺžka rezervácie:</strong> {res.reservationDays ?? 'Nezadané'} deň/dni</p>
                       <p><strong>Typ podujatia:</strong> {res.eventType === 'public' ? 'Verejné / festivalové podujatie' : 'Školský workshop'}</p>
                       <p><strong>Príchod v prvý deň:</strong> {res.requestedArrivalTime || 'Nezadané'}</p>
+                      <p><strong>Adresa príchodu kamióna:</strong> {res.truckArrivalAddress || 'Nezadané'}</p>
                       <p><strong>Región:</strong> {res.withinTtsk ? 'TTSK' : 'Mimo TTSK'}</p>
                       <p><strong>ID slotu:</strong> {res.slotId || 'Nezadané'}</p>
                     </div>

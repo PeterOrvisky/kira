@@ -11,7 +11,13 @@ export default function Navigation() {
     navigate('/')
   }
 
-  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path)
+  const isActive = (path: string) => {
+    if (path === '/') {
+      return location.pathname === '/'
+    }
+
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
+  }
 
   return (
     <nav className="sticky top-0 z-50 border-b border-white/70 bg-white/75 shadow-[0_10px_30px_rgba(15,23,42,0.06)] backdrop-blur-xl">
@@ -48,10 +54,10 @@ export default function Navigation() {
               </>
             ) : (
               <>
-                <Link to="/login" className="kira-btn-ghost px-4 py-2">
+                <Link to="/login" className={`kira-nav-link ${isActive('/login') ? 'kira-nav-link-active' : ''}`}>
                   Prihlásiť sa
                 </Link>
-                <Link to="/register" className="kira-btn-primary px-4 py-2">
+                <Link to="/register" className={`kira-nav-link ${isActive('/register') ? 'kira-nav-link-active' : ''}`}>
                   Registrovať školu
                 </Link>
               </>

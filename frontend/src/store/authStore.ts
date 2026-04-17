@@ -2,6 +2,23 @@ import create from 'zustand'
 import { User } from '../types'
 import { authService } from '@services/authService'
 
+const loadStoredUser = (): User | null => {
+  const userStr = localStorage.getItem('user') || sessionStorage.getItem('user')
+
+  if (!userStr) {
+    return null
+  }
+
+  try {
+    return JSON.parse(userStr) as User
+  } catch {
+    return null
+  }
+}
+
+const initialUser = loadStoredUser()
+const initialToken = localStorage.getItem('token')
+
 interface AuthStore {
   user: User | null
   token: string | null
@@ -19,9 +36,9 @@ interface AuthStore {
 }
 
 export const useAuthStore = create<AuthStore>((set) => ({
-  user: null,
-  token: localStorage.getItem('token'),
-  isAuthenticated: !!localStorage.getItem('token'),
+  user: initialUser,
+  token: initialToken,
+  isAuthenticated: !!initialToken,
   isLoading: false,
   error: null,
 
@@ -45,6 +62,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   logout: () => {
     authService.logout()
     localStorage.removeItem('token')
+    localStorage.removeItem('user')
     sessionStorage.removeItem('user')
     set({
       user: null,
@@ -56,7 +74,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
   updateUser: (user: User) => {
     set({ user })
-    sessionStorage.setItem('user', JSON.stringify(user))
+    localStorage.setItem('user', JSON.stringify(user))
   },
 
   setError: (error: string | null) => {
@@ -66,21 +84,27 @@ export const useAuthStore = create<AuthStore>((set) => ({
   setAuth: (user: User, token: string) => {
     set({ user, token, isAuthenticated: true })
     localStorage.setItem('token', token)
-    sessionStorage.setItem('user', JSON.stringify(user))
+    localStorage.setItem('user', JSON.stringify(user))
+    sessionStorage.removeItem('user')
   },
 
   loadAuthFromSession: () => {
     const token = localStorage.getItem('token')
-    const userStr = sessionStorage.getItem('user')
+    const userStr = localStorage.getItem('user') || sessionStorage.getItem('user')
     
     if (token && userStr) {
       try {
-        const user = JSON.parse(userStr)
+        const user = JSON.parse(userStr) as User
+        localStorage.setItem('user', JSON.stringify(user))
+        sessionStorage.removeItem('user')
         set({ token, user, isAuthenticated: true })
-      } catch (e) {
+      } catch {
         console.error('Failed to load auth from session')
       }
+      return
     }
+
+    set({ token: null, user: null, isAuthenticated: false })
   },
 
   clear: () => {

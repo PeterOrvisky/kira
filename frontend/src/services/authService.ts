@@ -13,7 +13,7 @@ export const authService = {
     contactPhone: string,
     gdprConsent: boolean
   ): Promise<AuthResponse> => {
-    const response = await apiClient.post('/auth/register', {
+    const response = await apiClient.post('/api/auth/register', {
       email,
       password,
       firstName,
@@ -28,7 +28,7 @@ export const authService = {
   },
 
   login: async (email: string, password: string): Promise<AuthResponse> => {
-    const response = await apiClient.post('/auth/login', { email, password })
+    const response = await apiClient.post('/api/auth/login', { email, password })
     if (response.data.token) {
       localStorage.setItem('token', response.data.token)
       localStorage.setItem('user', JSON.stringify(response.data.user))
@@ -42,17 +42,17 @@ export const authService = {
   },
 
   verifyEmail: async (token: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/verify-email', { token })
+    const response = await apiClient.post('/api/auth/verify-email', { token })
     return response.data
   },
 
   requestPasswordReset: async (email: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/forgot-password', { email })
+    const response = await apiClient.post('/api/auth/forgot-password', { email })
     return response.data
   },
 
   resetPassword: async (token: string, password: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/reset-password', { token, password })
+    const response = await apiClient.post('/api/auth/reset-password', { token, password })
     return response.data
   },
 

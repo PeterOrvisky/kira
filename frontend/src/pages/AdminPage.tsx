@@ -8,6 +8,7 @@ interface ReservationItem {
   reservationCode?: string
   status: 'submitted' | 'approved' | 'rejected' | string
   purpose?: string
+  truckArrivalAddress?: string
   numberOfParticipants?: number
   technology?: string
   selectedTechnologies?: string[]
@@ -971,6 +972,9 @@ export default function AdminPage() {
                           ID rezervácie: {res.reservationCode || res.id}
                         </p>
                         <p className="text-sm text-slate-600">{res.purpose}</p>
+                        {res.truckArrivalAddress && (
+                          <p className="text-sm text-slate-600">Adresa príchodu kamióna: {res.truckArrivalAddress}</p>
+                        )}
                         {Array.isArray(res.selectedTechnologies) && res.selectedTechnologies.length > 0 && (
                           <p className="text-sm text-slate-600">Technológie: {res.selectedTechnologies.join(', ')}</p>
                         )}

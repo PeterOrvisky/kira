@@ -1,17 +1,27 @@
 import { useState, useEffect } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import apiClient from '@services/api'
 
 export default function VerifyEmailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [info, setInfo] = useState('')
   const token = searchParams.get('token')
+
+  const stateEmail = (location.state as { email?: string } | null)?.email
+  const registrationEmail = stateEmail || sessionStorage.getItem('registrationEmail') || ''
+
   useEffect(() => {
     if (!token) {
-      setError('Chýba overovací token')
+      setInfo(
+        registrationEmail
+          ? `Overovací odkaz bol odoslaný na ${registrationEmail}. Skontrolujte si e-mail a kliknite na odkaz.`
+          : 'Overovací odkaz bol odoslaný na váš e-mail. Skontrolujte si doručenú poštu.'
+      )
       setLoading(false)
       return
     }
@@ -29,7 +39,7 @@ export default function VerifyEmailPage() {
     }
 
     verify()
-  }, [token, navigate])
+  }, [token, navigate, registrationEmail])
 
   return (
     <div className="mx-auto max-w-lg text-center">
@@ -47,6 +57,12 @@ export default function VerifyEmailPage() {
           <div className="kira-alert-success mt-6">
             <p className="text-lg font-bold mb-2">E-mail bol overený.</p>
             <p>Presmerovávam na prihlásenie...</p>
+          </div>
+        )}
+
+        {info && !loading && !success && !error && (
+          <div className="kira-alert-info mt-6">
+            <p>{info}</p>
           </div>
         )}
 

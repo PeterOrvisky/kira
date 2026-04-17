@@ -29,7 +29,7 @@ export default function LoginPage() {
 
       // Save token and user
       localStorage.setItem('token', token)
-      sessionStorage.setItem('user', JSON.stringify(user))
+      localStorage.setItem('user', JSON.stringify(user))
 
       // Update auth store
       setAuth(user, token)

@@ -9,6 +9,7 @@ interface WizardFormData {
   reservationDays: string
   eventType: EventType
   requestedArrivalTime: string
+  truckArrivalAddress: string
   withinTtsk: boolean
   purpose: string
   additionalNotes: string
@@ -42,6 +43,7 @@ export default function ReservationWizardPage() {
     reservationDays: '2',
     eventType: 'school',
     requestedArrivalTime: '10:00',
+    truckArrivalAddress: '',
     withinTtsk: true,
     purpose: '',
     additionalNotes: '',
@@ -170,6 +172,11 @@ export default function ReservationWizardPage() {
         return false
       }
 
+      if (!formData.truckArrivalAddress.trim()) {
+        setError('Doplň adresu príchodu kamióna.')
+        return false
+      }
+
       if (!formData.withinTtsk) {
         setError('Aktualne je mozne rezervovat vyjazd len v ramci TTSK.')
         return false
@@ -220,6 +227,7 @@ export default function ReservationWizardPage() {
         reservationDays: parseInt(formData.reservationDays, 10),
         eventType: formData.eventType,
         requestedArrivalTime: formData.requestedArrivalTime,
+        truckArrivalAddress: formData.truckArrivalAddress,
         withinTtsk: formData.withinTtsk,
         selectedTechnologies,
         purpose: formData.purpose,
@@ -392,6 +400,19 @@ export default function ReservationWizardPage() {
                 <p className="kira-help mt-2">Predpokladany prichod je od 10:00.</p>
               </div>
 
+              <div>
+                <label className="kira-label mb-2">Adresa príchodu kamióna</label>
+                <textarea
+                  name="truckArrivalAddress"
+                  value={formData.truckArrivalAddress}
+                  onChange={handleTextChange}
+                  required
+                  rows={2}
+                  className="kira-textarea"
+                />
+                <p className="kira-help mt-2">Uveď presnú adresu alebo miesto, kde má pristaviť kamión.</p>
+              </div>
+
               <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <input
                   id="withinTtsk"
@@ -442,6 +463,7 @@ export default function ReservationWizardPage() {
                 <p><strong>Dĺžka rezervácie:</strong> {formData.reservationDays} deň/dni</p>
                 <p><strong>Typ podujatia:</strong> {formData.eventType === 'school' ? 'Školský workshop' : 'Verejné / festivalové podujatie'}</p>
                 <p><strong>Príchod v prvý deň:</strong> {formData.requestedArrivalTime}</p>
+                <p><strong>Adresa príchodu kamióna:</strong> {formData.truckArrivalAddress}</p>
                 <p><strong>Region:</strong> {formData.withinTtsk ? 'TTSK' : 'Mimo TTSK'}</p>
               </div>
               <p className="text-sm text-slate-700"><strong>Účel:</strong> {formData.purpose}</p>
